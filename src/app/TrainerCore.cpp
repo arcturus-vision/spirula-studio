@@ -2085,7 +2085,11 @@ std::future<void> TrainerSession::write_checkpoint(int step, bool full, bool per
     }
     const std::string camera_hash = roi_cameras ? save_region_cameras(out_dir.string(), *roi_cameras) : "";
     const std::string root = out_dir.string();
-    if (periodic) {
+    const fs::path xr = fs::path(cfg.data) / "scene.xrSceneTransform.json";
+    const bool copy_xr = !cfg.export_y_up && ds.center_mode == "none" &&
+                         cfg.relative_scale.value_or(1.0f) == 1.0f && fs::exists(xr);
+    // Publish the XR transform beside its completed PLY.
+    if (periodic && !copy_xr) {
         const auto vram = _forecast.vram(false);
         auto save = engine_try_save_checkpoint_async(engine_mutex, vram.peak_mean,
             root, full, step, cfg.background_export_height, basename, cfg.export_y_up, camera_hash);
@@ -2094,6 +2098,9 @@ std::future<void> TrainerSession::write_checkpoint(int step, bool full, bool per
     }
     std::lock_guard<std::mutex> lk(engine_mutex);
     engine_save_checkpoint(root, full, step, cfg.background_export_height, basename, cfg.export_y_up, camera_hash);
+    if (copy_xr)
+        fs::copy_file(xr, out_dir / (basename + ".xrSceneTransform.json"),
+                      fs::copy_options::overwrite_existing);
     return {};
 }
 
@@ -2106,7 +2113,8 @@ void TrainerSession::prune_checkpoints() {
         if (e.is_directory() && b.rfind("step-", 0) == 0 && e.path().extension() == ".ckpt")
             stale.push_back(e.path());
         if (e.is_regular_file() && b.rfind(run_name + "_step-", 0) == 0 &&
-            (e.path().extension() == ".ply" || e.path().extension() == ".tar"))
+            (e.path().extension() == ".ply" || e.path().extension() == ".tar" ||
+             e.path().stem().extension() == ".xrSceneTransform"))
             stale.push_back(e.path());
     }
     for (const auto& p : stale) remove_tree(p);
