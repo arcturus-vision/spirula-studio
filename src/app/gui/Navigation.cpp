@@ -42,6 +42,14 @@ void GuiApp::open_dataset(std::string dir, std::string image_dir,
     if (dir != _cfg.data && !keep_log) clear_log();
     // Another dataset's region choice and resume target mean nothing here.
     if (dir != _cfg.data) { _cfg.roi_region.clear(); _cfg.resume.clear(); }
+    if (fs::exists(fs::path(dir) / "scene.xrSceneTransform.json")) {
+        _cfg.scene_center = "none";
+        _cfg.relative_scale = 1.0f;
+        _cfg.center_method = "none";
+        _cfg.orientation_method = "none";
+        _cfg.auto_scale_poses = false;
+        _cfg.warp_to_pinhole = false;
+    }
     _cfg.data = dir;
     // The trainer picks a dense cloud up by itself; only the dense step's
     // "not for training" needs saying, and only for the dataset it made.

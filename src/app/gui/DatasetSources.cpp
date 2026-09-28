@@ -1,6 +1,7 @@
 // The dataset screen's inputs: the source list, its probes and its rows.
 
 #include "app/gui/GuiApp.h"
+#include "i18n/catalog/Arcturus.h"
 
 #include "app/CubeLut.h"
 #include "app/LogLuts.h"
@@ -374,6 +375,12 @@ void GuiApp::draw_sensor_toggles(PrepInput& s) {
     if (!t.done) {
         ImGui::SameLine();
         ui::TextDisabled(dmsg::sensors_reading);
+        return;
+    }
+    if (t.arcturus) {
+        ImGui::SameLine();
+        ui::TextDisabled(spirula::i18n::msg::arcturus::calibrated);
+        ui::help_on_hover(spirula::i18n::msg::arcturus::import_help);
         return;
     }
     const bool imu = s.is_video ? t.gyro || t.accel || t.attitude : t.with_attitude > 0;
