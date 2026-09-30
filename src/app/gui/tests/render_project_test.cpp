@@ -4,6 +4,7 @@
 // glide between keys; per-key looks; a project's JSON round trip; moved-
 // project copies; and a GIF read back through a decoder of its own.
 
+#include "core/CameraDistortion.h"
 #include "app/gui/render/FlightFit.h"
 #include "app/gui/render/GifWriter.h"
 #include "app/gui/render/LensPresets.h"
@@ -288,7 +289,7 @@ void test_dataset_lenses() {
         ds.camera_distortions.push_back(0);
         const float f = (wide ? 1000.0f : 1600.0f) + (float)(i % 3);
         ds.intrins.insert(ds.intrins.end(), {f, f, 960.0f, 540.0f});
-        for (int d = 0; d < 8; d++) ds.dist_coeffs.push_back(0.0f);
+        for (int d = 0; d < kCameraDistortionParams; d++) ds.dist_coeffs.push_back(0.0f);
     }
     const std::vector<DatasetLens> l = cluster_dataset_lenses(ds);
     check(l.size() == 2 && l[0].count == 6 && l[1].count == 3 &&

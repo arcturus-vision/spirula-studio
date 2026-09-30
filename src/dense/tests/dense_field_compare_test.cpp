@@ -1,3 +1,4 @@
+#include "core/CameraDistortion.h"
 #include "dense/ConfigFields.h"
 #include "dense/ExternalSort.h"
 #include "dense/Fusion.h"
@@ -55,7 +56,7 @@ View source_view(const ParsedDataset& ds, size_t i) {
     v.camera.width = ds.widths.at(i); v.camera.height = ds.heights.at(i);
     v.camera.fx = ds.intrins.at(4*i); v.camera.fy = ds.intrins.at(4*i+1);
     v.camera.cx = ds.intrins.at(4*i+2); v.camera.cy = ds.intrins.at(4*i+3);
-    std::copy_n(ds.dist_coeffs.data()+8*i,8,v.camera.dist);
+    std::copy_n(ds.dist_coeffs.data()+kCameraDistortionParams*i,kCameraDistortionParams,v.camera.dist);
     if (!ds.redistort.empty()) {
         v.camera.source_model = ds.redistort.at(i).source_model;
         std::copy_n(ds.redistort.at(i).params,16,v.camera.source_params);

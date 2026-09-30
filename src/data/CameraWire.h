@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/CameraDistortion.h"
 #include "data/DatasetParser.h"
 #include "data/FrustumTemplate.h"
 
@@ -17,7 +18,7 @@ inline std::vector<CameraWireSegment> camera_wire(const ParsedDataset& ds,
         const float* m = &ds.c2w[i*12];
         const float* k = &ds.intrins[i*4];
         auto shape = camhost::frustum_template(ds.camera_models[i], ds.camera_distortions[i],
-            ds.widths[i], ds.heights[i], k[0], k[1], k[2], k[3], &ds.dist_coeffs[i*8]);
+            ds.widths[i], ds.heights[i], k[0], k[1], k[2], k[3], &ds.dist_coeffs[i*kCameraDistortionParams]);
         auto offset = [&](camhost::FrustumPoint p) {
             std::array<float, 3> v;
             for (int r = 0; r < 3; r++) v[r] = m[r*4]*p.x - m[r*4+1]*p.y - m[r*4+2]*p.z;

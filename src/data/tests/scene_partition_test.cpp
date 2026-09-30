@@ -6,6 +6,7 @@
 
 #include "app/TrainerCore.h"
 #include "config/TrainConfigJson.h"
+#include "core/CameraDistortion.h"
 #include "checkpoint/SplatMerge.h"
 #include "checkpoint/RegionCameras.h"
 #include "checkpoint/SplatTransform.h"
@@ -76,7 +77,7 @@ Corridor make_corridor(int n_cam, int pts_per_cam, unsigned seed, double reach =
         // at height 5 sees x within +-2.5 of itself.
         const float k[4] = {500, 500, 250, 250};
         d.intrins.insert(d.intrins.end(), k, k + 4);
-        for (int j = 0; j < 8; j++) d.dist_coeffs.push_back(0.0f);
+        for (int j = 0; j < kCameraDistortionParams; j++) d.dist_coeffs.push_back(0.0f);
         d.train_indices.push_back(i);
         c.tracks.image_names.push_back("img_" + std::to_string(1000 + i) + ".jpg");
     }
@@ -514,7 +515,7 @@ int main(int argc, char** argv) {
                 for (int cam = 0; cam < 40; cam++) {
                     wide.ds.camera_distortions[(size_t)cam] = 1;
                     const float k[4] = {-0.05f, 0.01f, 0.002f, -0.001f};
-                    for (int j = 0; j < 4; j++) wide.ds.dist_coeffs[(size_t)cam * 8 + j] = k[j];
+                    for (int j = 0; j < 4; j++) wide.ds.dist_coeffs[(size_t)cam * kCameraDistortionParams + j] = k[j];
                 }
             const int64_t count = wide.ds.points.num();
             std::vector<int64_t> order((size_t)count);

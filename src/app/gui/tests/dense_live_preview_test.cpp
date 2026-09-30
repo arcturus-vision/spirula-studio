@@ -106,7 +106,7 @@ void lens_marker(const fs::path& dir) {
         put(out, uint32_t{640}); put(out, uint32_t{480}); put(out, model);
         put(out, uint32_t{model < 2 ? model + 1 : 0});
         for (int k = 0; k < 4; ++k) put(out, float{123.5f + k});
-        for (int k = 0; k < kCameraDistortionParams; ++k)
+        for (int k = 0; k < 8; ++k)
             put(out, model < 2 ? (k + 1) * 0.00001f : 0.0f);
     }
     const std::string file = "final.points";
@@ -201,7 +201,7 @@ int main(int argc, char** argv) {
             for (int k = 0; k < 4; ++k)
                 require(model.ds.intrins[i * 4 + k] == 123.5f + k, "native camera intrinsics changed");
             for (int k = 0; k < kCameraDistortionParams; ++k)
-                require(model.ds.dist_coeffs[i * kCameraDistortionParams + k] == (i < 2 ? (k + 1) * 0.00001f : 0.0f),
+                require(model.ds.dist_coeffs[i * kCameraDistortionParams + k] == (i < 2 && k < 8 ? (k + 1) * 0.00001f : 0.0f),
                         "native camera distortion changed");
         }
         require(renderer.build(model.ds, model.post), "native lens wireframes did not build");

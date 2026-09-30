@@ -1315,7 +1315,8 @@ DatasetResult write_lidar_dataset(const DatasetOptions& opt,
             MapCamera m;
             m.model = pd.camera_models[pi];
             m.tier = pd.camera_distortions[pi];
-            for (int k = 0; k < 8; k++) m.dist[k] = pd.dist_coeffs[pi * 8 + k];
+            for (int k = 0; k < kCameraDistortionParams; k++)
+                m.dist[k] = pd.dist_coeffs[pi * kCameraDistortionParams + k];
             m.width = std::max(1, (int)std::lround(W * scale));
             m.height = std::max(1, (int)std::lround(H * scale));
             const double sx = (double)m.width / W, sy = (double)m.height / H;

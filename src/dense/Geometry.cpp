@@ -171,7 +171,7 @@ bool finish_refinement(const sfm::Vec3& initial, const Observations& observation
 void View::validate() const {
     if (source_image < 0 || camera.width <= 0 || camera.height <= 0 ||
         (!source_camera && (camera.model != (int)CameraModelType::PINHOLE || camera.tier != (int)CameraDistortionType::None || camera.source_model >= 0)) ||
-        camera.model < 0 || camera.model > (int)CameraModelType::EQUIRECTANGULAR || camera.tier < 0 || camera.tier > (int)CameraDistortionType::ThinPrism ||
+        camera.model < 0 || camera.model > (int)CameraModelType::EQUIRECTANGULAR || camera.tier < 0 || camera.tier > (int)CameraDistortionType::KBPolarSpline ||
         !std::isfinite(camera.fx) || !std::isfinite(camera.fy) || camera.fx <= 0 || camera.fy <= 0 ||
         !std::isfinite(camera.cx) || !std::isfinite(camera.cy) || !finite(center) ||
         !(grid_scale[0] > 0) || !(grid_scale[1] > 0) || !std::isfinite(grid_scale[0]) || !std::isfinite(grid_scale[1]))

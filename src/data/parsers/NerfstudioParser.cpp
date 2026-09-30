@@ -324,8 +324,7 @@ LensFit& fit_unsupported_lens(LensFitCache& cache, CameraModelType model,
     src.params[0] = (float)fx; src.params[1] = (float)fy;
     src.params[2] = (float)cx; src.params[3] = (float)cy;
     src.params[4] = (float)skew_px;
-    for (int k = 0; k < kCameraDistortionParams; k++)
-        src.params[5 + k] = coeffs[k];
+    std::copy_n(coeffs, 8, src.params + 5);
     src.params[13] = model == CameraModelType::FISHEYE   ? srccam::kSkewBaseFisheye
                    : model == CameraModelType::EQUISOLID ? srccam::kSkewBaseEquisolid
                                                          : srccam::kSkewBasePerspective;

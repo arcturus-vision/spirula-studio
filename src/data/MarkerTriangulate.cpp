@@ -1,4 +1,5 @@
 // MarkerTriangulate.cpp -- 3D triangulation of marker observations.
+#include "core/CameraDistortion.h"
 #include "data/MarkerTriangulate.h"
 
 #include "data/CameraMath.h"
@@ -106,7 +107,7 @@ bool camera_ray(const ParsedDataset& ds, uint32_t cam_idx, double px, double py,
 
     const int model = ds.camera_models[cam_idx];
     const int tier = ds.camera_distortions[cam_idx];
-    const float* dist = &ds.dist_coeffs[cam_idx * 8];
+    const float* dist = &ds.dist_coeffs[(size_t)cam_idx * kCameraDistortionParams];
 
     const double u = (px - (double)cx) / (double)fx;
     const double v = (py - (double)cy) / (double)fy;
@@ -145,7 +146,7 @@ double project_error(const ParsedDataset& ds, uint32_t cam_idx, const double pt[
 
     const int model = ds.camera_models[cam_idx];
     const int tier = ds.camera_distortions[cam_idx];
-    const float* dist = &ds.dist_coeffs[cam_idx * 8];
+    const float* dist = &ds.dist_coeffs[(size_t)cam_idx * kCameraDistortionParams];
     const float* intr = &ds.intrins[cam_idx * 4];
 
     double norm_out[2];

@@ -133,7 +133,7 @@ bool read_live_model(const std::string& dir, int64_t& mtime, LiveModel& out, uin
 
     Reader r{b.data() + 4, b.data() + b.size()};
     const uint32_t version = r.u32();
-    if (version < 2 || version > 7) return false;
+    if (version < 2 || version > 8) return false;
     LiveModel m;
     uint32_t flags = 0;
     if (version >= 3) {
@@ -173,17 +173,18 @@ bool read_live_model(const std::string& dir, int64_t& mtime, LiveModel& out, uin
         if (version >= 6) {
             const uint32_t model = r.u32(), distortion = r.u32();
             if (model > (uint32_t)CameraModelType::EQUIRECTANGULAR ||
-                distortion > (uint32_t)CameraDistortionType::ThinPrism) return false;
+                distortion > (uint32_t)CameraDistortionType::KBPolarSpline) return false;
             ds.camera_models[i] = (int32_t)model;
             ds.camera_distortions[i] = (int32_t)distortion;
             for (int k = 0; k < 4; ++k) ds.intrins[(size_t)i * 4 + k] = r.f32();
-            for (int k = 0; k < kCameraDistortionParams; ++k)
+            for (int k = 0; k < (version >= 8 ? kCameraDistortionParams : 8); ++k)
                 ds.dist_coeffs[(size_t)i * kCameraDistortionParams + k] = r.f32();
             continue;
         }
         const int model_id = (int)r.u32();
         const uint32_t np = r.u32();
-        if (!r.ok || np > 16) return false;
+        if (!r.ok || np > 61)
+            return false;
         params.resize(np);
         for (uint32_t k = 0; k < np; k++) r.take(&params[k], 8);
         // The parser's own mapping, so a fisheye draws as a fisheye rather
