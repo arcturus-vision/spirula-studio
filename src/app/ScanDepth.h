@@ -6,6 +6,8 @@
 // depth with the engine's own stencil (shaders/pixel_wise.slang
 // points_to_normal), so they mean what the trainer's depth normals mean.
 
+#include "core/CameraDistortion.h"
+
 #include <cstddef>
 #include <cstdint>
 #include <vector>
@@ -37,7 +39,7 @@ ScanCloud build_scan_cloud(const std::vector<double>& xyz, const std::vector<uin
 struct MapCamera {
     int model = 0;
     int tier = 0;
-    float dist[8] = {};
+    float dist[kCameraDistortionParams] = {};
     double c2w[12] = {};
     double fx = 0, fy = 0, cx = 0, cy = 0;
     int width = 0, height = 0;

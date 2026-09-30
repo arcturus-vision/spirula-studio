@@ -814,7 +814,7 @@ private:
             pool_->run(nt, nthreads_, [&](int t, int) {
                 auto t0 = Clock::now();
                 const uint32_t lo = ptSplit_[t], hi = ptSplit_[t + 1];
-                double jcf[2 * kMaxCamDof], jpf[6], r[2], jcl[2 * kMaxCamDof], jpl[6];
+                double jcf[2 * (12 + KBPolarSplineModel::kNumIntr)], jpf[6], r[2], jcl[2 * kMaxCamDof], jpl[6];
                 for (int64_t p = lo; p < hi; p++) {
                     double App[9] = {}, Bp[3] = {};
                     for (uint32_t o = P_.obs_ranges[p]; o < P_.obs_ranges[p + 1]; o++) {

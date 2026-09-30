@@ -235,8 +235,8 @@ struct RenderWorker::Impl {
             intr[0] /= scale;
             intr[1] /= scale;
         }
-        float dist[8];
-        std::memcpy(dist, q.dist, sizeof dist);
+        float dist[kCameraDistortionParams] = {};
+        std::memcpy(dist, q.dist, sizeof q.dist);
         const int sh_deg = q.sh_degree >= 0 ? q.sh_degree : 100;
         const std::string& primitive = q.primitive.empty() ? cfg.primitive : q.primitive;
         // Kept between frames: an export asks for hundreds at one size.
@@ -257,7 +257,7 @@ struct RenderWorker::Impl {
             set_camera_params(W, H, q.model, q.distortion,
                               tvp(vm, 4, {1, 4, 4}),
                               tvp(intr, 4, {1, 4}),
-                              tvp(dist, 4, {1, 8}));
+                              tvp(dist, 4, {1, kCameraDistortionParams}));
             forward_3dgs(primitive, sh_deg, cfg.packed, false, 0);
             engine_copy_render_to_host(tvp(rgb.data(), 4, {1, H, W, 3}), tv_null(),
                                        tvp(Ts.data(), 4, {1, H, W, 1}),
@@ -346,7 +346,7 @@ struct RenderWorker::Impl {
             intr[0] /= scale;
             intr[1] /= scale;
         }
-        float dist0[8] = {0};
+        float dist0[kCameraDistortionParams] = {0};
         // Distortion images are FULL render resolution (never-freed pool
         // slots) -- emit them only when the user is actually LOOKING at a
         // distortion buffer, and only offer those buffers when a distortion
@@ -487,7 +487,7 @@ struct RenderWorker::Impl {
                 float* di = (float*)d_intr.upload(intr, sizeof intr);
                 float* dc = (float*)d_dist.upload(dist0, sizeof dist0);
                 depth_to_normal_forward_tv(
-                    q.model, "NONE", tvp(di, 4, {1, 4}), tvp(dc, 4, {1, 8}),
+                    q.model, "NONE", tvp(di, 4, {1, 4}), tvp(dc, 4, {1, kCameraDistortionParams}),
                     /*is_ray_depth=*/true,
                     tvp(dd, 4, {1, H, W, 1}), tvp(dn, 4, {1, H, W, 3}));
                 std::vector<float> n_host(npx * 3);
@@ -622,7 +622,7 @@ struct RenderWorker::Impl {
             set_camera_params(W, H, q.model, "NONE",
                               tvp(vm, 4, {1, 4, 4}),
                               tvp(intr, 4, {1, 4}),
-                              tvp(dist0, 4, {1, 8}));
+                              tvp(dist0, 4, {1, kCameraDistortionParams}));
             // A frame for a file, or one an effect rewrites the splats for,
             // renders sorted: it gets one pass, not a running average.
             const bool stochastic = engine_stochastic_enabled() && !q.raw &&

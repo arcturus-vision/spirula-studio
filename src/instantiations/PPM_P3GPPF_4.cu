@@ -22,3 +22,60 @@ template void projection_packed_mask_kernel_wrapper<
     uint32_t *__restrict__ mask_bits,
     int32_t *__restrict__ block_counts
 );
+
+template void projection_packed_mask_kernel_wrapper<
+    Vanilla3DGUT<0>,
+    CameraModelType::PINHOLE,
+    CameraDistortionType::KBPolarSpline
+>(
+    cudaStream_t stream,
+    const uint32_t C,
+    const uint32_t N,
+    Vanilla3DGUT<0>::WorldBuffer splats_world,  // [N, ...]
+    const float *__restrict__ viewmats, // [C, 4, 4]
+    const float4 *__restrict__ intrins,  // [C, 4], fx, fy, cx, cy
+    const CameraDistortionCoeffsBuffer dist_coeffs_buffer,
+    const uint32_t image_width,
+    const uint32_t image_height,
+    // outputs
+    uint32_t *__restrict__ mask_bits,
+    int32_t *__restrict__ block_counts
+);
+
+template void projection_packed_mask_kernel_wrapper<
+    Vanilla3DGUT<0>,
+    CameraModelType::FISHEYE,
+    CameraDistortionType::KBPolarSpline
+>(
+    cudaStream_t stream,
+    const uint32_t C,
+    const uint32_t N,
+    Vanilla3DGUT<0>::WorldBuffer splats_world,  // [N, ...]
+    const float *__restrict__ viewmats, // [C, 4, 4]
+    const float4 *__restrict__ intrins,  // [C, 4], fx, fy, cx, cy
+    const CameraDistortionCoeffsBuffer dist_coeffs_buffer,
+    const uint32_t image_width,
+    const uint32_t image_height,
+    // outputs
+    uint32_t *__restrict__ mask_bits,
+    int32_t *__restrict__ block_counts
+);
+
+template void projection_packed_mask_kernel_wrapper<
+    Vanilla3DGUT<0>,
+    CameraModelType::EQUISOLID,
+    CameraDistortionType::KBPolarSpline
+>(
+    cudaStream_t stream,
+    const uint32_t C,
+    const uint32_t N,
+    Vanilla3DGUT<0>::WorldBuffer splats_world,  // [N, ...]
+    const float *__restrict__ viewmats, // [C, 4, 4]
+    const float4 *__restrict__ intrins,  // [C, 4], fx, fy, cx, cy
+    const CameraDistortionCoeffsBuffer dist_coeffs_buffer,
+    const uint32_t image_width,
+    const uint32_t image_height,
+    // outputs
+    uint32_t *__restrict__ mask_bits,
+    int32_t *__restrict__ block_counts
+);

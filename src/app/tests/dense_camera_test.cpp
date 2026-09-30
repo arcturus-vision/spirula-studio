@@ -99,7 +99,7 @@ int main(int argc, char** argv) {
             camera.width = dataset.widths[i]; camera.height = dataset.heights[i];
             camera.fx = dataset.intrins[4 * i]; camera.fy = dataset.intrins[4 * i + 1];
             camera.cx = dataset.intrins[4 * i + 2]; camera.cy = dataset.intrins[4 * i + 3];
-            std::copy_n(dataset.dist_coeffs.data() + 8 * i, 8, camera.dist);
+            std::copy_n(dataset.dist_coeffs.data() + kCameraDistortionParams * i, kCameraDistortionParams, camera.dist);
             if (!dataset.redistort.empty()) {
                 camera.source_model = dataset.redistort[i].source_model;
                 std::copy_n(dataset.redistort[i].params,16,camera.source_params);

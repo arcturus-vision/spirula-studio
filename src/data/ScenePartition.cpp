@@ -3,6 +3,7 @@
 #include "core/AtomicFile.h"
 #include "core/OwnedDirectory.h"
 #include "core/Sha256.h"
+#include "core/CameraDistortion.h"
 #include "data/FileBytes.h"
 #include "data/ScenePartition.h"
 
@@ -167,7 +168,8 @@ FrameView frame_view(const ParsedDataset& ds, int64_t i) {
     f.cam.cx = ds.intrins[(size_t)i * 4 + 2];
     f.cam.cy = ds.intrins[(size_t)i * 4 + 3];
     if (!ds.dist_coeffs.empty())
-        for (int k = 0; k < 8; k++) f.cam.dist[k] = ds.dist_coeffs[(size_t)i * 8 + k];
+        for (int k = 0; k < kCameraDistortionParams; k++)
+            f.cam.dist[k] = ds.dist_coeffs[(size_t)i * kCameraDistortionParams + k];
     if (f.cam.model == 0 && f.cam.fx > 0 && f.cam.fy > 0) {
         // The widest normalized coordinate any corner reaches, with slack for
         // lens distortion pulling the border in or out.
@@ -1984,7 +1986,7 @@ void keep_frames(const ParsedDataset& src, const std::vector<uint8_t>& keep, Par
     keep_rows(src.heights, dst.heights, n, 1, k);
     keep_rows(src.c2w, dst.c2w, n, 12, k);
     keep_rows(src.intrins, dst.intrins, n, 4, k);
-    keep_rows(src.dist_coeffs, dst.dist_coeffs, n, 8, k);
+    keep_rows(src.dist_coeffs, dst.dist_coeffs, n, kCameraDistortionParams, k);
     keep_rows(src.redistort, dst.redistort, n, 1, k);
     keep_rows(src.exif_quarter_turns, dst.exif_quarter_turns, n, 1, k);
     std::vector<int32_t> new_index((size_t)n, -1);

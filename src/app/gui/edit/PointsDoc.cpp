@@ -1,5 +1,6 @@
 // PointsDoc.cpp -- see PointsDoc.h.
 
+#include "core/CameraDistortion.h"
 #include "app/gui/edit/PointsDoc.h"
 
 #include "i18n/catalog/Edit.h"
@@ -106,7 +107,7 @@ void PointsDoc::rebuild_display(bool cameras_changed) {
         keep_rows(_display.heights, nc, 1, ck.data());
         keep_rows(_display.c2w, nc, 12, ck.data());
         keep_rows(_display.intrins, nc, 4, ck.data());
-        keep_rows(_display.dist_coeffs, nc, 8, ck.data());
+        keep_rows(_display.dist_coeffs, nc, kCameraDistortionParams, ck.data());
         keep_rows(_display.redistort, nc, 1, ck.data());
         keep_rows(_display.exif_quarter_turns, nc, 1, ck.data());
         _display.num_cameras = (int64_t)_display.widths.size();

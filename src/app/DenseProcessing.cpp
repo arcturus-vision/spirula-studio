@@ -1,3 +1,4 @@
+#include "core/CameraModel.h"
 #include "app/DenseProcessing.h"
 #include "dense/Artifact.h"
 
@@ -219,7 +220,7 @@ GeometryCamera camera(const ParsedDataset& ds, size_t i) {
     c.width = ds.widths[i]; c.height = ds.heights[i];
     c.fx = ds.intrins[i * 4]; c.fy = ds.intrins[i * 4 + 1];
     c.cx = ds.intrins[i * 4 + 2]; c.cy = ds.intrins[i * 4 + 3];
-    std::copy_n(ds.dist_coeffs.data() + i * 8, 8, c.dist);
+    std::copy_n(ds.dist_coeffs.data() + i * kCameraDistortionParams, kCameraDistortionParams, c.dist);
     if (!ds.redistort.empty()) {
         c.source_model = ds.redistort[i].source_model;
         std::copy_n(ds.redistort[i].params, 16, c.source_params);
@@ -581,7 +582,7 @@ public:
         const auto checkpoint = reconstruction.checkpoint();
         std::string b;
         b.reserve(48 + header_.size() + cameras_.size() + checkpoint.file.size() + checkpoint.error.size());
-        put(b, "VKPM", 4); put_u32(b, 7);
+        put(b, "VKPM", 4); put_u32(b, 8);
         b += header_;
         if (!checkpoint.error.empty()) b[8] |= 8;
         if (checkpoint.provisional) b[8] |= 16;
@@ -928,7 +929,7 @@ DenseResult dense_run(const std::string& dataset_path, const spirula::dense::Den
                 const auto c = camera(ds, i);
                 p.view.source_camera = true;
                 p.view.camera.model = c.model; p.view.camera.tier = c.distortion;
-                std::copy_n(c.dist, 8, p.view.camera.dist);
+                std::copy_n(c.dist, kCameraDistortionParams, p.view.camera.dist);
                 p.view.camera.source_model = c.source_model;
                 std::copy_n(c.source_params, 16, p.view.camera.source_params);
                 p.view.grid_scale[0] = (double)(config.match.high_width ? config.match.high_width : config.match.low_width) / c.width;

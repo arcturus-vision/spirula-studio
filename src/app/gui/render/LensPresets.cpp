@@ -1,5 +1,6 @@
 // LensPresets.cpp -- see LensPresets.h.
 
+#include "core/CameraModel.h"
 #include "app/gui/render/LensPresets.h"
 
 #include "data/DatasetParser.h"
@@ -98,8 +99,10 @@ std::vector<DatasetLens> cluster_dataset_lenses(const ParsedDataset& ds) {
         if (w <= 0 || h <= 0) continue;
         const int model = ds.camera_models.empty() ? 0 : ds.camera_models[(size_t)i];
         const int tier = ds.camera_distortions.empty() ? 0 : ds.camera_distortions[(size_t)i];
-        const float* d = ds.dist_coeffs.size() >= (size_t)(i + 1) * kLensCoeffs
-                             ? &ds.dist_coeffs[(size_t)i * kLensCoeffs] : kZero;
+        // Editable render lenses cannot represent recorded spline calibration.
+        if (tier == (int)CameraDistortionType::KBPolarSpline) continue;
+        const float* d = ds.dist_coeffs.size() >= (size_t)(i + 1) * kCameraDistortionParams
+                             ? &ds.dist_coeffs[(size_t)i * kCameraDistortionParams] : kZero;
         groups[{model, tier, w, h}].push_back({ds.intrins[(size_t)i * 4] / (double)w, d});
     }
 

@@ -1,5 +1,6 @@
 // SourcePreview.cpp -- see SourcePreview.h.
 
+#include "core/CameraDistortion.h"
 #include "app/gui/SourcePreview.h"
 
 #include "app/E57Dataset.h"
@@ -189,7 +190,7 @@ void add_camera(ParsedDataset& ds, const app::E57Camera& c, const std::string& n
     ds.heights.push_back((int32_t)c.height);
     for (int k = 0; k < 12; k++) ds.c2w.push_back((float)c.c2w[k]);
     for (double v : {c.fx, c.fy, c.cx, c.cy}) ds.intrins.push_back((float)v);
-    for (int k = 0; k < 8; k++) ds.dist_coeffs.push_back(0.0f);
+    for (int k = 0; k < kCameraDistortionParams; k++) ds.dist_coeffs.push_back(0.0f);
     ds.num_cameras++;
 }
 
