@@ -2894,6 +2894,7 @@ ViewerRenderConfig TrainerSession::make_viewer_config() const {
     vc.focus_pivot = nav.pivot_focus;
     vc.train_frame_scale = ds.train_frame_scale;
     vc.train_to_normalized = ds.train_to_normalized;
+    vc.navigation_up = dsparse::normalized_up(ds);
     vc.base_camera_size = viewer_base_camera_size;
     vc.held_out_cameras = dsparse::camera_wire(ds, ds.val_indices);
     return vc;

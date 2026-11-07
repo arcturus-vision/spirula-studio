@@ -966,6 +966,7 @@ private:
     // Saved presets, one picker per kind.
     PresetPicker<TrainPreset> _train_presets;
     PresetPicker<DatasetPreset> _ds_presets;
+    bool _dataset_preset_chosen = false;
     PresetPicker<MeshPreset> _mesh_presets;
     // The save dialog, which the three kinds share -- it asks the same three
     // questions whatever is being saved.
@@ -1085,6 +1086,7 @@ private:
     // trainer screen uses before training starts.
     ViewportPanel _model_view;
     LiveModel _live_model;
+    std::vector<std::string> _sfm_image_stems;
     bool _model_attached = false;
     // Snapshot files already read, by their write time; 0 means "not yet".
     int64_t _model_mtime = 0, _pairs_mtime = 0, _matches_mtime = 0;

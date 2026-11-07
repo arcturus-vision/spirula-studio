@@ -99,6 +99,9 @@ struct SfmConfig {
     // Every sequential window also links i to i + 2^k for k < overlap
     // (COLMAP's SequentialMatching.quadratic_overlap).
     bool quadratic_overlap = false;
+    bool stereo_selection = true;
+    bool tracking_selection = false;
+    std::string tracking_pose_signature;
     // Match the rig-mates of every chosen pair of two rig frames, by what the
     // members' known rotations say faces what (sfm/feature/RigPairs.h).
     bool rig_pairs = true;
@@ -219,6 +222,7 @@ struct SfmConfig {
     // same way. Matching takes each one's temporal window; the mapper trusts
     // neighbours first. Empty leaves both exactly as they were.
     std::vector<SequenceDef> sequences;
+    std::vector<SequenceDef> stereo_groups;
     bool merge_ba = true;               // merge: bundle-adjust across the seams
     bool in_place = false;              // merge: write back over the input
 
@@ -325,6 +329,10 @@ struct SfmConfig {
       loop_closure)                                                                                \
     F(quadratic_overlap, "quadratic-overlap", CMD_AUTO | CMD_MATCH, Tier::Advanced, "pipeline", 0, \
       0, "", quadratic_overlap)                                                                    \
+    F(stereo_selection, "stereo-selection", CMD_AUTO | CMD_MATCH, Tier::Advanced,                 \
+      "pipeline", 0, 0, "", stereo_selection)                                                        \
+    F(tracking_selection, "tracking-selection", CMD_AUTO, Tier::Advanced,                        \
+      "pipeline", 0, 0, "", tracking_selection)                                                       \
     F(rig_pairs, "rig-pairs", CMD_AUTO | CMD_MATCH, Tier::Advanced, "pipeline", 0, 0, "",          \
       rig_pairs)                                                                                   \
     F(rig_pair_angle, "rig-pair-angle", CMD_AUTO | CMD_MATCH, Tier::Advanced, "pipeline", 0, 180,  \

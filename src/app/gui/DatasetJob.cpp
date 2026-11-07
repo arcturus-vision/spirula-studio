@@ -132,6 +132,9 @@ void GuiApp::sync_dataset_jobs() {
     prep.workspace = _workspace;
     prep.resume = _resume;
     prep.video_fps = _sfm_job.prep.video_fps;
+    prep.arcturus_eye = _sfm_job.prep.arcturus_eye;
+    prep.arcturus_mask_degrees = _sfm_job.prep.arcturus_mask_degrees;
+    prep.arcturus_keyframes = _sfm_job.prep.arcturus_keyframes;
     prep.adaptive_fps = _sfm_job.prep.adaptive_fps;
     prep.adaptive_range = _sfm_job.prep.adaptive_range;
     prep.track_camera = _sfm_job.prep.track_camera;
@@ -170,6 +173,9 @@ void GuiApp::sync_dataset_jobs() {
     _colmap_job.device = _native_device_uuid;
     _colmap_job.inference_devices = prep.inference_devices;
     _colmap_job.video_fps = prep.video_fps;
+    _colmap_job.arcturus_eye = prep.arcturus_eye;
+    _colmap_job.arcturus_mask_degrees = prep.arcturus_mask_degrees;
+    _colmap_job.arcturus_keyframes = prep.arcturus_keyframes;
     _colmap_job.adaptive_fps = prep.adaptive_fps;
     _colmap_job.adaptive_range = prep.adaptive_range;
     _colmap_job.sharp_window = prep.sharp_window;

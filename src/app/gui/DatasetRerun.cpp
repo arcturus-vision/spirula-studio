@@ -1,6 +1,7 @@
 // What a dataset run will reuse and redo, and starting over.
 
 #include "app/gui/GuiApp.h"
+#include "i18n/catalog/Arcturus.h"
 
 #include "app/gui/DatasetPrep.h"
 #include "app/gui/Ui.h"
@@ -338,6 +339,8 @@ std::string plan_key_label(const std::string& key) {
         {"stencil", &dmsg::stencil_section}, {"scan_stencil", &dmsg::stencil_section},
         {"stencil_share", &dmsg::stencil_section},
         {"scan_photos", &ldmsg::use_scan_photos},
+        {"tracking_selection", &spirula::i18n::msg::arcturus::use_dataset_poses},
+        {"arcturus_eye", &spirula::i18n::msg::arcturus::reconstruction_eyes},
         {"camera_mode", &dmsg::camera_sharing}, {"pairs", &dmsg::image_matching},
         {"features", &dmsg::features},
         {"mapper", &dmsg::mapper_schedule}, {"loop_closure", &dmsg::loop_closure},

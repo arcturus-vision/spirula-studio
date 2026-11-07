@@ -34,6 +34,15 @@ void GuiApp::draw_dataset_form(float height, bool running) {
         _restored_ws = _workspace;
         restore_from_record(/*announce=*/true);
     }
+    if (!running && _source_probes_ready && !_dataset_preset_chosen) {
+        bool ready = true, arcturus = false;
+        for (const PrepInput& source : _sources) {
+            const TelemetryInfo info = _telemetry.get(source.path, source.is_video);
+            ready = ready && info.done;
+            arcturus = arcturus || info.arcturus;
+        }
+        if (ready && arcturus) apply_dataset_builtin("arcturus-vision");
+    }
     if (_keep_built && _keep_built_for != _workspace) _keep_built = false;
 
     // The action band's height is measured from the last frame, because how
