@@ -308,6 +308,10 @@ if(SS_BUILD_GUI)
 
     ss_embed_file(${SS_ROOT}/viewer/js/shaders.js
         ${CMAKE_BINARY_DIR}/app_generated/splat_shaders.h SplatShaders)
+    ss_embed_file(
+        ${SS_ROOT}/assets/arcturus-vision-icon.png
+        ${CMAKE_BINARY_DIR}/app_generated/arcturus_logo.h
+        ArcturusLogo)
 
     file(GLOB SS_GUI_SOURCES CONFIGURE_DEPENDS
         ${SS_SRC}/app/gui/*.cpp ${SS_SRC}/app/gui/edit/*.cpp
@@ -630,6 +634,19 @@ ss_configure_app(ffmpeg_probe_test)
 # dataset run are kept or redone, and the preset serializers. Named rather
 # than globbed -- each such test names its own sources.
 if(SS_BUILD_GUI)
+    add_executable(navigation_frame_test
+        ${SS_SRC}/app/gui/tests/navigation_frame_test.cpp
+        ${SS_SRC}/app/gui/NavCamera.cpp
+        ${SS_SRC}/app/gui/SfmProgress.cpp
+        ${SS_SRC}/app/gui/Automation.cpp
+        ${SS_SRC}/app/gui/GlLoader.cpp
+        ${SS_SRC}/app/AppPaths.cpp)
+    ss_configure_app(navigation_frame_test)
+    target_link_libraries(navigation_frame_test PRIVATE imgui_glfw OpenGL::GL)
+    if(WIN32)
+        target_link_libraries(navigation_frame_test PRIVATE ws2_32)
+    endif()
+
     add_executable(command_argv_test
         ${SS_SRC}/app/gui/tests/command_argv_test.cpp)
     ss_configure_app(command_argv_test)

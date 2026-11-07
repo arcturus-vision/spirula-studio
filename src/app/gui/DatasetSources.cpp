@@ -377,6 +377,7 @@ void GuiApp::draw_sensor_toggles(PrepInput& s) {
         ui::TextDisabled(dmsg::sensors_reading);
         return;
     }
+    s.arcturus_detected = t.arcturus;
     if (t.arcturus) {
         ImGui::SameLine();
         ui::TextDisabled(spirula::i18n::msg::arcturus::calibrated);

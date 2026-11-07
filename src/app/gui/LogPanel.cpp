@@ -109,6 +109,10 @@ void GuiApp::write_run_settings(std::ofstream& f) {
     line("camera_model", j.camera_model);
     line("camera_mode", std::to_string(j.camera_mode));
     line("pairs", sfm_pick(kSfmPairs, sfm_pairs(j.pairs)));
+    line("tracking_selection", cfg_str(j.tracking_selection));
+    line("arcturus_keyframes", cfg_str(j.prep.arcturus_keyframes));
+    line("arcturus_mask_degrees", std::to_string(j.prep.arcturus_mask_degrees));
+    line("arcturus_eye", std::to_string(j.prep.arcturus_eye));
     line("overlap", std::to_string(j.overlap));
     line("loop_closure", cfg_str(j.loop_closure));
     line("features", std::to_string(j.features));

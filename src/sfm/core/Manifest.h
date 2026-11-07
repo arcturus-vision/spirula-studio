@@ -74,6 +74,7 @@ struct Manifest {
     // Sequences: `members:` path prefixes as a rig's, the images under them
     // taken in file-name order (sfm/core/Sequence.h).
     std::vector<SequenceDef> sequences;
+    std::vector<SequenceDef> stereo_groups;  // synchronized, overlapping lenses; selection only
 
     spirula::ImageColors image_colors;
     std::optional<spirula::ImageColor> point_color;

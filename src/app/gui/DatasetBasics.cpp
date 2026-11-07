@@ -1,11 +1,16 @@
 // The dataset screen's basic reconstruction options, lenses and rigs.
 
 #include "app/gui/GuiApp.h"
+#include "i18n/catalog/Arcturus.h"
 
 #include "app/gui/DatasetPrep.h"
 #include "app/gui/Ui.h"
 #include "i18n/catalog/Dataset.h"
 #include "i18n/catalog/SfmOptions.h"
+
+#include "app/gui/GlLoader.h"
+#include "app_generated/arcturus_logo.h"
+#include "external/stb_image.h"
 
 #include "imgui.h"
 
@@ -26,6 +31,49 @@ namespace gui {
 // ---------------------------------------------------------------------------
 
 namespace {
+
+unsigned embedded_png_texture(const unsigned char* data, int size, int* w, int* h) {
+    int comp = 0;
+    unsigned char* pixels = stbi_load_from_memory(data, size, w, h, &comp, 4);
+    if (!pixels) return 0;
+    unsigned id = 0;
+    glGenTextures(1, &id);
+    glBindTexture(GL_TEXTURE_2D, id);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, *w, *h, 0, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
+    stbi_image_free(pixels);
+    return id;
+}
+
+void arcturus_logo() {
+    static int w = 0, h = 0;
+    static const unsigned tex = embedded_png_texture(kArcturusLogo, (int)kArcturusLogoSize, &w, &h);
+    if (!tex || w <= 0 || h <= 0) return;
+    const float height = ImGui::GetFrameHeight();
+    ImGui::Image((ImTextureID)(intptr_t)tex, ImVec2(height * w / h, height));
+}
+
+bool recorded_lens_combo(const char* id, const TelemetryInfo& telemetry) {
+    if (!telemetry.arcturus || telemetry.arcturus_camera_models.empty()) return false;
+    std::string model;
+    for (const auto& name : telemetry.arcturus_camera_models) {
+        if (!model.empty() && name == telemetry.arcturus_camera_models.front()) continue;
+        if (!model.empty()) model += " / ";
+        model += name == "kb-polar-spline" ? "KBPolarSpline"
+                 : name == "opencv-fisheye" ? "KB4" : name;
+    }
+    const std::string shown = i18n::format(spirula::i18n::msg::arcturus::recorded_lens, {model});
+    ImGui::SetNextItemWidth(px(kFieldW));
+    ImGui::BeginDisabled();
+    if (ui::BeginComboRaw(id, shown.c_str())) ImGui::EndCombo();
+    ImGui::EndDisabled();
+    ui::help_on_hover_disabled(spirula::i18n::msg::arcturus::import_help);
+    return true;
+}
 
 // Two paragraphs rather than one message, because only the second one changes
 // with the selection. `inherited` names the model too, for a row reading "same
@@ -106,6 +154,9 @@ void GuiApp::draw_dataset_basics() {
                                inert ? dmsg::recon_reuse_locked
                                      : dmsg::recon_reuse_rebuild);
 
+    const bool arcturus = std::any_of(_sources.begin(), _sources.end(),
+        [&](const PrepInput& s) { return _telemetry.get(s.path, s.is_video).arcturus; });
+
     // Everything down to the frame-rate control is read by feature extraction
     // and after; the frame settings below it were read the moment the run
     // began. Hence two guards rather than one round the lot.
@@ -143,7 +194,10 @@ void GuiApp::draw_dataset_basics() {
         builtin && per_folder && (_sources.size() > 1 || any_subcameras);
     if (!per_input_lens) {
         ImGui::SetNextItemWidth(px(kFieldW));
-        if (builtin) {
+        const bool recorded = builtin && !_sources.empty() &&
+            recorded_lens_combo(ui::detail::label(dmsg::camera_lens),
+                                _telemetry.get(_sources.front().path, _sources.front().is_video));
+        if (builtin && !recorded) {
             // Kept equal to the first row's by normalize_source_lenses, so
             // this reads the same lens whichever control last wrote it.
             const std::string& model = _sfm_job.camera_model;
@@ -153,7 +207,7 @@ void GuiApp::draw_dataset_basics() {
             if (sfm_lens_combo(ui::detail::label(dmsg::camera_lens), &idx))
                 apply_lens_to_sources(_sources, _sfm_job, kSfmCameraModels[idx]);
             lens_tooltip(*sfm_camera_model_helps()[idx]);
-        } else {
+        } else if (!builtin) {
             int idx = 0;
             for (int i = 0; i < kNumColmapCameraModels; i++)
                 if (_colmap_job.camera_model == kColmapCameraModels[i]) idx = i;
@@ -161,7 +215,7 @@ void GuiApp::draw_dataset_basics() {
                 _colmap_job.camera_model = kColmapCameraModels[idx];
             lens_tooltip(*colmap_camera_model_helps()[idx]);
         }
-        if (!_sources.empty())
+        if (!recorded && !_sources.empty())
             draw_lens_warning(_sources[0].path, _sources[0].is_video,
                               builtin ? _sfm_job.camera_model
                                       : _colmap_job.camera_model,
@@ -179,6 +233,12 @@ void GuiApp::draw_dataset_basics() {
          {dmsg::camera_sharing_folder, smsg::camera_sharing_folder_help},
          {dmsg::camera_sharing_image, smsg::camera_sharing_image_help}});
 
+    if (builtin && arcturus) {
+        arcturus_logo();
+        ImGui::SameLine();
+        ui::Checkbox(spirula::i18n::msg::arcturus::use_dataset_poses, &_sfm_job.tracking_selection);
+        ui::help_on_hover(spirula::i18n::msg::arcturus::use_dataset_poses_help);
+    }
     ImGui::EndDisabled();
 
     // Which frames are left out, of photographs and video alike: a switch,
@@ -224,17 +284,45 @@ void GuiApp::draw_dataset_basics() {
     bool any_video = false;
     for (const PrepInput& s : _sources) any_video = any_video || s.is_video;
     if (any_video) {
+        const bool calibrated_only = std::all_of(_sources.begin(), _sources.end(),
+            [&](const PrepInput& s) { return s.is_video && _telemetry.get(s.path, true).arcturus; });
         // The rate itself is a column of the input list, beside the video it
         // describes; what is left here is what it means for all of them.
         ImGui::BeginDisabled(dataset_locked(Stage::Frames));
+        if (arcturus) {
+            const float control_right = ImGui::GetCursorPosX() + px(kFieldW);
+            arcturus_logo();
+            ImGui::SameLine();
+            ImGui::SetNextItemWidth(control_right - ImGui::GetCursorPosX());
+            ui::Combo(spirula::i18n::msg::arcturus::reconstruction_eyes,
+                      &_sfm_job.prep.arcturus_eye,
+                      {&spirula::i18n::msg::arcturus::both_eyes,
+                       &spirula::i18n::msg::arcturus::left_eye,
+                       &spirula::i18n::msg::arcturus::right_eye});
+            ui::help_on_hover(spirula::i18n::msg::arcturus::reconstruction_eyes_help);
+            ImGui::BeginDisabled(dataset_locked(Stage::Masks));
+            arcturus_logo();
+            ImGui::SameLine();
+            ImGui::SetNextItemWidth(px(64.0f));
+            if (ui::InputInt(spirula::i18n::msg::arcturus::radial_mask,
+                             &_sfm_job.prep.arcturus_mask_degrees))
+                _sfm_job.prep.arcturus_mask_degrees =
+                    std::clamp(_sfm_job.prep.arcturus_mask_degrees, 1, 360);
+            ui::help_on_hover(spirula::i18n::msg::arcturus::radial_mask_help);
+            ImGui::EndDisabled();
+            arcturus_logo();
+            ImGui::SameLine();
+            ui::Checkbox(spirula::i18n::msg::arcturus::keyframes, &_sfm_job.prep.arcturus_keyframes);
+            ui::help_on_hover(spirula::i18n::msg::arcturus::keyframes_help);
+        }
         // Tracking spaces the frames itself, so the motion pass has nothing left to do.
-        ImGui::BeginDisabled(_sfm_job.prep.track_camera);
+        ImGui::BeginDisabled(calibrated_only || _sfm_job.prep.track_camera);
         ui::Checkbox(dmsg::adaptive_fps, &_sfm_job.prep.adaptive_fps);
         ImGui::EndDisabled();
         if (_sfm_job.prep.track_camera) ui::help_on_hover_disabled(dmsg::adaptive_off_tracked);
         else ui::help_on_hover(dmsg::adaptive_fps_help);
         // Each switch's settings directly under it, not under the next switch.
-        if (_sfm_job.prep.adaptive_fps && !_sfm_job.prep.track_camera) {
+        if (_sfm_job.prep.adaptive_fps && !_sfm_job.prep.track_camera && !calibrated_only) {
             ImGui::Indent();
             if (all_videos_every_frame(_sources, _sfm_job.prep.video_fps))
                 ui::TextColoredWrapped(kWarn, dmsg::adaptive_fps_every_frame);
@@ -244,6 +332,7 @@ void GuiApp::draw_dataset_basics() {
             ui::help_on_hover(dmsg::adaptive_range_help);
             ImGui::Unindent();
         }
+        ImGui::BeginDisabled(calibrated_only);
         ui::Checkbox(dmsg::track_camera, &_sfm_job.prep.track_camera);
         ui::help_on_hover(dmsg::track_camera_help);
         if (_sfm_job.prep.track_camera) {
@@ -261,6 +350,7 @@ void GuiApp::draw_dataset_basics() {
             ui::help_on_hover(dmsg::sharpness_window_help);
         }
         draw_skip_blurry();
+        ImGui::EndDisabled();
         bool any_multi = false;
         for (const PrepInput& s : _sources)
             any_multi = any_multi || (s.is_video && !s.pano360.valid() && s.video_tracks >= 2);
@@ -381,19 +471,23 @@ void GuiApp::draw_source_cameras() {
         if (ImGui::CalcTextSize(names[i].c_str()).x + px(8.0f) < col)
             ImGui::SameLine(col);
         ImGui::SetNextItemWidth(px(kFieldW));
-        std::string& stored = group_model(_sources, g);
-        int idx = stored.empty() ? -1 : 0;
-        for (int m = 0; m < kNumSfmCameraModels; m++)
-            if (stored == kSfmCameraModels[m]) idx = m;
-        if (sfm_lens_combo("##lens", &idx, /*inherit=*/i > 0)) {
-            stored = idx < 0 ? std::string() : kSfmCameraModels[idx];
-            edited = true;
+        const bool recorded =
+            recorded_lens_combo("##lens", _telemetry.get(in.path, in.is_video));
+        if (!recorded) {
+            std::string& stored = group_model(_sources, g);
+            int idx = stored.empty() ? -1 : 0;
+            for (int m = 0; m < kNumSfmCameraModels; m++)
+                if (stored == kSfmCameraModels[m]) idx = m;
+            if (sfm_lens_combo("##lens", &idx, /*inherit=*/i > 0)) {
+                stored = idx < 0 ? std::string() : kSfmCameraModels[idx];
+                edited = true;
+            }
+            int shown = 0;
+            for (int m = 0; m < kNumSfmCameraModels; m++)
+                if (models[i] == kSfmCameraModels[m]) shown = m;
+            lens_tooltip(*helps[(size_t)shown],
+                         idx < 0 ? labels[(size_t)shown] : nullptr);
         }
-        int shown = 0;
-        for (int m = 0; m < kNumSfmCameraModels; m++)
-            if (models[i] == kSfmCameraModels[m]) shown = m;
-        lens_tooltip(*helps[(size_t)shown],
-                     idx < 0 ? labels[(size_t)shown] : nullptr);
         // "This input's lenses" only means something for an input with
         // several: a lone photo folder or a one-lens video has none to rig.
         const bool multi = g.sub >= 0 || lens_dirs(_sfm_job.prep, in).size() >= 2;
@@ -435,7 +529,7 @@ void GuiApp::draw_source_cameras() {
                 ui::help_on_hover(dmsg::rig_help);
             }
         }
-        draw_lens_warning(dir, in.is_video, models[i], /*builtin=*/true);
+        if (!recorded) draw_lens_warning(dir, in.is_video, models[i], /*builtin=*/true);
         ImGui::PopID();
     }
     draw_rig_kinds(groups, names);

@@ -295,6 +295,7 @@ DatasetSettings GuiApp::capture_dataset_settings() const {
 }
 
 void GuiApp::apply_dataset_settings(const DatasetSettings& in) {
+    _dataset_preset_chosen = true;
     DatasetSettings s = in;
     sanitize_dataset_settings(s);
 
@@ -355,6 +356,10 @@ void GuiApp::apply_dataset_builtin(const std::string& name) {
     const std::string use = name.empty() ? std::string("general") : name;
     DatasetSettings s;
     apply_capture_defaults(_sources, s.sfm, s.colmap);
+    if (use == "arcturus-vision") {
+        s.sfm.prep.video_fps = _sfm_job.prep.video_fps;
+        s.colmap.video_fps = _colmap_job.video_fps;
+    }
     if (!dataset_apply_preset(s, use)) return;
     dataset_adapt_preset(use, _sources, s.sfm, s.colmap, _ffmpeg_exe);
     apply_dataset_settings(s);
