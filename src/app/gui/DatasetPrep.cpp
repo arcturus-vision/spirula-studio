@@ -2,6 +2,7 @@
 
 #include "data/ImageDiscovery.h"
 #include "app/gui/DatasetPrep.h"
+#include "data/ArcturusRecording.h"
 #include "app/gui/ArcturusImport.h"
 #include "i18n/catalog/Arcturus.h"
 
@@ -1198,6 +1199,7 @@ WorkspaceState probe_workspace(const std::string& workspace,
             fs::exists(ws / "images" / in.subdir / ".arcturus-manifest.json", ec) ||
             (!in.is_video && fs::exists(fs::path(in.path) / ".arcturus-manifest.json", ec));
     st.arcturus_alignment_pending = arcturus &&
+        !spirula::has_multiple_arcturus_recordings(ws / "images") &&
         (!fs::exists(ws / ".arcturus-aligned", ec) ||
          !fs::exists(ws / "scene.xrSceneTransform.json", ec));
     st.record = fs::exists(ws / kDatasetRecordFile, ec);

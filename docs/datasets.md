@@ -112,6 +112,21 @@ Geometry output ownership, reuse and `--overwrite` rules are unchanged.
 same `SS_WORKERS_PER_GPU` fallback, and runs the dataset screen's masking loop
 (`app/MaskFrames.h`). Its masks match the in-process run byte for byte.
 
+### Multiple Arcturus recordings
+
+Add overlapping recordings to the same dataset to reconstruct them together.
+Each clip keeps its own camera calibration, synchronized eye folders, masks
+and local tracking metadata. Image matching estimates the alignment between
+clips. A single recording's tracking coordinates do not establish a shared
+origin across recordings.
+
+**Use dataset poses** is automatically unchecked when multiple videos are
+added. You can turn it back on manually; the matcher still falls back to visual
+matching when the recorded poses are unsuitable.
+Multi-recording reconstructions use visual alignment and ordinary orientation;
+they do not receive a global Arcturus tracking alignment or tracking-based XR
+starting view. Single-recording imports retain the existing tracking workflow.
+
 ### Reusing generated frames and geometry
 
 The GUI records the sources that made a workspace's frames, not just their

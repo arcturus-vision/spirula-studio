@@ -515,6 +515,9 @@ void apply_capture_defaults(std::vector<PrepInput>& sources, SfmJob& sfm,
 void dataset_adapt_preset(const std::string& preset,
                           std::vector<PrepInput>& sources, SfmJob& sfm,
                           ColmapJob& colmap, const std::string& ffmpeg_exe) {
+    if (std::count_if(sources.begin(), sources.end(),
+                      [](const PrepInput& s) { return s.is_video; }) > 1)
+        sfm.tracking_selection = false;
     if (preset != "360-camera" || sources.empty()) return;
     // A packed dual-lens file (.insv/.360) is already handled: the pano plan
     // warps it into views and decides their lens, which is not this question.

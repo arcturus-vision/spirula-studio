@@ -251,9 +251,6 @@ bool extract_arcturus(const PrepJob &job, const PrepInput &input, const std::str
                 throw std::runtime_error(amsg::err_arcturus_import_cancelled.get());
         }))
         return false;
-    if (job.inputs.size() != 1)
-        throw std::runtime_error(
-            amsg::err_import_one_arcturus_recording_per_dataset_tracking.get());
     if (!command_exists(job.ffmpeg_exe))
         throw std::runtime_error(amsg::err_arcturus_import_requires_ffmpeg_set_its_location.get());
     const int first_eye = job.arcturus_eye == 2 ? 1 : 0;
@@ -333,6 +330,7 @@ bool extract_arcturus(const PrepJob &job, const PrepInput &input, const std::str
              << (long long)fs::last_write_time(input.path).time_since_epoch().count() << ' '
              << count << ' ' << (job.arcturus_keyframes ? "keyframes" : "uniform")
              << " eyes=" << job.arcturus_eye;
+    if (!input.subdir.empty()) identity << " prefix=" << input.subdir;
     std::ifstream prior(marker);
     std::string old;
     std::getline(prior, old);
