@@ -2359,7 +2359,7 @@ int matchFeatureDir(const std::string& featdir, const SfmConfig& cfg, PairMode m
                {(long long)n_images, (long long)selection_images});
     TrackingSelection tracking;
     const double tracking_begin = now();
-    if (cfg.tracking_selection && cfg.stereo_groups.size() <= 1 &&
+    if (cfg.tracking_selection &&
         mode == PairMode::Prefilter && calib && !calib->image_dir.empty()) {
         try {
             auto tracked_names = image_names;
@@ -3187,7 +3187,6 @@ static AutoResult runAutoImpl(SfmConfig& cfg, const AutoInputs& in,
                 db.sensor_calibration_fingerprint = disk.sensor_calibration_fingerprint;
                 loadCameraSetup(db, calib.cameras);
                 mstats.tracking_used = cfg.tracking_selection && mode == PairMode::Prefilter &&
-                                       cfg.stereo_groups.size() <= 1 &&
                                        !cfg.tracking_pose_signature.empty();
                 mstats.images = feats.size();
                 mstats.kept = mstats.pairs = db.pairs.size();

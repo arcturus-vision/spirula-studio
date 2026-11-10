@@ -1,4 +1,5 @@
 #include "i18n/catalog/Arcturus.h"
+#include "data/ArcturusRecording.h"
 #include "sfm/core/ArcturusCapture.h"
 #include "sfm/core/Model.h"
 #include "sfm/map/Merge.h"
@@ -65,6 +66,15 @@ ArcturusPoseMap read_arcturus_poses(const std::string &images) {
 }
 
 void align_arcturus_dataset(const std::string &workspace, const std::string &images) {
+    if (spirula::has_multiple_arcturus_recordings(images)) {
+        const fs::path completion = fs::path(workspace) / ".arcturus-aligned";
+        if (fs::exists(completion)) {
+            fs::remove(completion);
+            fs::remove(fs::path(workspace) / "alignment.json");
+            fs::remove(fs::path(workspace) / "scene.xrSceneTransform.json");
+        }
+        return;
+    }
     const auto targets = read_arcturus_poses(images);
     if (targets.empty())
         return;

@@ -374,9 +374,10 @@ void GuiApp::apply_dataset_builtin(const std::string& name) {
 // decided, so it goes back on top of them and asks the new frames its own
 // question. Only a built-in: re-applying a FILE would undo every edit since.
 void GuiApp::reapply_dataset_builtin() {
-    if (!_ds_presets.file.empty() || _ds_presets.builtin.empty()) return;
-    DatasetSettings s = capture_dataset_settings();
-    if (dataset_apply_preset(s, _ds_presets.builtin)) apply_dataset_settings(s);
+    if (_ds_presets.file.empty() && !_ds_presets.builtin.empty()) {
+        DatasetSettings s = capture_dataset_settings();
+        if (dataset_apply_preset(s, _ds_presets.builtin)) apply_dataset_settings(s);
+    }
     dataset_adapt_preset(_ds_presets.builtin, _sources, _sfm_job, _colmap_job,
                          _ffmpeg_exe);
 }

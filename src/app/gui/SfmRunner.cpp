@@ -1,6 +1,7 @@
 // SfmRunner.cpp -- see SfmRunner.h.
 
 #include "app/gui/SfmRunner.h"
+#include "data/ArcturusRecording.h"
 #include "app/gui/ArcturusImport.h"
 
 #include "app/gui/SfmOptions.h"
@@ -547,7 +548,19 @@ sfm::Manifest SfmRunner::build_manifest(const SfmJob& job, const PrepResult& pre
         else if (calibrated.cameras.size() == 2)
             man.stereo_groups.push_back({{calibrated.cameras[0].prefix,
                                           calibrated.cameras[1].prefix}});
-        man.rigs.clear();
+        man.rigs.erase(std::remove_if(man.rigs.begin(), man.rigs.end(), [&](const auto& rig) {
+            for (const auto& member : rig.members) {
+                for (const auto& camera : calibrated.cameras) {
+                    if (member.prefix == camera.prefix) return true;
+                    for (const auto& capture : rig.captures) {
+                        if (capture == "*" &&
+                            fs::path(camera.prefix).filename() == member.prefix) return true;
+                        if ((fs::path(capture)/member.prefix).generic_string() == camera.prefix) return true;
+                    }
+                }
+            }
+            return false;
+        }), man.rigs.end());
     }
     return man;
 }
@@ -820,7 +833,9 @@ std::vector<std::string> SfmRunner::recon_args(const SfmJob& job,
     if (has_arcturus_manifest(prep.image_dir)) {
         argv.insert(argv.end(),
                     {"--no-refine-extra-params", "--no-final-extra-params", "--exif-orientation",
-                     "none", "--no-orient", "--ba-real", "cpu", "--ba-real-coarse", "cpu"});
+                     "none", "--ba-real", "cpu", "--ba-real-coarse", "cpu"});
+        if (!spirula::has_multiple_arcturus_recordings(prep.image_dir))
+            argv.push_back("--no-orient");
     }
     return argv;
 }
@@ -1006,7 +1021,14 @@ void SfmRunner::run(SfmJob job) {
         const auto aligned_marker = ws / ".arcturus-aligned";
         const bool reuse_model = scanner_only || !makes(plan[Step::Model].act);
         if (!reuse_model) {
-            if (arcturus) fs::remove(aligned_marker);
+            if (arcturus) {
+                if (fs::exists(aligned_marker) &&
+                    spirula::has_multiple_arcturus_recordings(prep.image_dir)) {
+                    fs::remove(ws / "alignment.json");
+                    fs::remove(ws / "scene.xrSceneTransform.json");
+                }
+                fs::remove(aligned_marker);
+            }
             std::vector<std::string> now = recon_args(job, prep);
             now.insert(now.end(), lidar.sfm_args.begin(), lidar.sfm_args.end());
             record.begin(Step::Model, planned.model);

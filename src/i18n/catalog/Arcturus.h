@@ -358,9 +358,6 @@ SS_MSG_EN(keyframe_decode, "Decoded image is not the requested keyframe");
 SS_MSG_EN(polar_grid, "Unsupported KBPolarSpline grid; expected 5 by 5");
 SS_MSG_EN(polar_scale, "Invalid KBPolarSpline scale");
 SS_MSG_EN(polar_coefficients, "Invalid KBPolarSpline coefficient count");
-SS_MSG_EN(err_import_one_arcturus_recording_per_dataset_tracking,
-          "Import one Arcturus recording per dataset; tracking worlds from separate clips cannot "
-          "be combined");
 SS_MSG_EN(err_arcturus_import_requires_ffmpeg_set_its_location,
           "Arcturus import requires FFmpeg; set its location in Tools");
 SS_MSG_EN(err_arcturus_recording_must_have_exactly_two_video,
@@ -425,9 +422,8 @@ SS_MSG_EN(require_builtin,
           "Select Built-in reconstruction to preserve Arcturus calibration and tracking");
 SS_MSG_EN(cpu_fallback, "Hardware video decoding failed; retrying on CPU.");
 SS_MSG_EN(import_help,
-          "Uses embedded KBPolarSpline or KB4 calibration, synchronized timestamps and metric "
-          "tracking. Frame rate controls sampling; lens and sharpness settings are ignored. Select Built-in "
-          "reconstruction and import one recording per dataset.");
+          "Uses recorded calibration and tracking. Choose Built-in reconstruction. "
+          "Frame rate controls sampling; lens and sharpness settings are ignored.");
 SS_MSG(recorded_lens, EN("{0} - From ArcVisCam"), JA("{0} - ArcVisCamから"),
        ZH_HANS("{0} - 来自 ArcVisCam"), ZH_HANT("{0} - 來自 ArcVisCam"),
        KO("{0} - ArcVisCam에서"), DE("{0} - Von ArcVisCam"), FR("{0} - Depuis ArcVisCam"),
