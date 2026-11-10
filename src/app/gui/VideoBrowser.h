@@ -51,7 +51,8 @@ public:
     // `src` reads frames as the run would; a valid `pano` adds the stitched
     // view, turned as `orient` asks. A new `key` drops everything loaded.
     void set(const std::string& key, const PreviewSource& src,
-             const app::Pano360Layout& pano, const app::Pano360Options& orient);
+             const app::Pano360Layout& pano, const app::Pano360Options& orient,
+             const std::vector<int>& display_turns = {});
     void clear();
     const std::string& key() const { return _key; }
 
@@ -96,6 +97,8 @@ public:
     void destroy_gl();
 
 private:
+    std::vector<int> _display_turns;
+
     struct Gpu;   // the decoder kept open, where the build has one
 
     // A picture of one instant: one per stream shown, or the stitched panorama.

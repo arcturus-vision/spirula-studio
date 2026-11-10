@@ -245,6 +245,7 @@ std::string SourcePreview::reload_key(const PreviewInput& in) const {
                     std::to_string(in.src.image_is_linear.has_value());
     // A video draws both lenses whichever is kept; a photo shows the one kept.
     if (in.kind == PreviewInput::Kind::Photos) k += '\n' + std::to_string(in.src.lens);
+    for (int turn : in.video_display_turns) k += '\n' + std::to_string(turn);
     if (in.pano.valid())
         k += '\n' + std::to_string(in.pano_orient.yaw) + ',' + std::to_string(in.pano_orient.pitch) +
              ',' + std::to_string(in.pano_orient.roll);
@@ -322,7 +323,7 @@ void SourcePreview::show(const PreviewInput& in) {
                                                       : Tab::Photos;
     if (in.kind == PreviewInput::Kind::None) return;
     if (in.kind == PreviewInput::Kind::Video) {
-        _video.set(key, in.src, in.pano, in.pano_orient);
+        _video.set(key, in.src, in.pano, in.pano_orient, in.video_display_turns);
         _sensors.load_video(key, in.path);
         return;
     }

@@ -30,6 +30,22 @@ namespace gui {
 
 namespace {
 
+ImVec2 display_uv(ImVec2 p, int turns) {
+    switch (turns & 3) {
+        case 1: return ImVec2(p.y, 1 - p.x);
+        case 2: return ImVec2(1 - p.x, 1 - p.y);
+        case 3: return ImVec2(1 - p.y, p.x);
+        default: return p;
+    }
+}
+
+void draw_video_picture(ImDrawList* dl, const PreviewTexture& t, ImVec2 lo, ImVec2 hi,
+                        int turns, ImVec2 uv0 = ImVec2(0, 0), ImVec2 uv1 = ImVec2(1, 1)) {
+    dl->AddImageQuad(t.id(), lo, ImVec2(hi.x, lo.y), hi, ImVec2(lo.x, hi.y),
+        display_uv(uv0, turns), display_uv(ImVec2(uv1.x, uv0.y), turns),
+        display_uv(uv1, turns), display_uv(ImVec2(uv0.x, uv1.y), turns));
+}
+
 // The long edge the exact frame is decoded at, and a thumbnail's. Playing and
 // scrubbing ask for what the pane shows instead, within these bounds.
 constexpr int kFrameSide = 2048;
@@ -178,11 +194,13 @@ void VideoBrowser::abort(bool on) {
 void VideoBrowser::drop_decoder() { _gpu->close(); }
 
 void VideoBrowser::set(const std::string& key, const PreviewSource& src,
-                       const app::Pano360Layout& pano, const app::Pano360Options& orient) {
+                       const app::Pano360Layout& pano, const app::Pano360Options& orient,
+                       const std::vector<int>& display_turns) {
     if (key == _key) return;
     clear();
     _key = key;
     _src = src;
+    _display_turns = display_turns;
     _src.clip_start = _src.clip_end = 0.0;
     _pano = pano;
     _orient = orient;
@@ -893,6 +911,8 @@ void VideoBrowser::draw_frame(const ImVec2& box, const int* active_lens) {
             aspect[(size_t)k] = (float)_ui_facts.pictures[(size_t)k].first /
                                 (float)_ui_facts.pictures[(size_t)k].second;
     }
+    for (int k = 0; !stitched && k < n && (size_t)k < _display_turns.size(); k++)
+        if (_display_turns[(size_t)k] & 1) aspect[(size_t)k] = 1.0f / aspect[(size_t)k];
     const float total = std::accumulate(aspect.begin(), aspect.end(), 0.0f);
     const float gap = px(4.0f);
     const float s = std::max(1.0f, std::min((box.x - gap * (float)(n - 1)) / total, box.y));
@@ -901,7 +921,8 @@ void VideoBrowser::draw_frame(const ImVec2& box, const int* active_lens) {
     for (int k = 0; k < n; k++) {
         const float w = s * aspect[(size_t)k];
         const ImVec2 lo(x, y), hi(x + w, y + s);
-        if (tex[(size_t)k]) dl->AddImage(tex[(size_t)k]->id(), lo, hi);
+        if (tex[(size_t)k]) draw_video_picture(dl, *tex[(size_t)k], lo, hi,
+            !stitched && (size_t)k < _display_turns.size() ? _display_turns[(size_t)k] : 0);
         else dl->AddRectFilled(lo, hi, IM_COL32(32, 33, 38, 255));
         if (active_lens && n == 2 && !_pano.valid()) {
             const bool enabled = (*active_lens < 0 || *active_lens == k);
@@ -1007,7 +1028,9 @@ bool VideoBrowser::draw_timeline(float width, double& clip_start, double& clip_e
     for (int k = 0; k < kThumbs; k++) {
         if (_thumb_tex[k].empty() || !_thumb_tex[k][0].ready()) continue;
         const PreviewTexture& t = _thumb_tex[k][0];
-        const float sa = slot / strip, ta = (float)t.w / (float)t.h;
+        const int turns = !_stitched && !_display_turns.empty() ? _display_turns[0] : 0;
+        const float sa = slot / strip;
+        const float ta = turns & 1 ? (float)t.h / (float)t.w : (float)t.w / (float)t.h;
         ImVec2 uv0(0, 0), uv1(1, 1);
         if (ta > sa) {
             const float u = sa / ta;
@@ -1018,7 +1041,8 @@ bool VideoBrowser::draw_timeline(float width, double& clip_start, double& clip_e
             uv0.y = 0.5f - v * 0.5f;
             uv1.y = 0.5f + v * 0.5f;
         }
-        dl->AddImage(t.id(), ImVec2(x0 + slot * k, y0), ImVec2(x0 + slot * (k + 1), y1), uv0, uv1);
+        draw_video_picture(dl, t, ImVec2(x0 + slot * k, y0),
+                           ImVec2(x0 + slot * (k + 1), y1), turns, uv0, uv1);
     }
     // What is left out, dimmed; what is kept, framed; the two ends, handles.
     const ImU32 veil = IM_COL32(0, 0, 0, 165);

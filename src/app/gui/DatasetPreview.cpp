@@ -197,7 +197,7 @@ bool GuiApp::run_preview_available() {
            !_dense_preview_error.empty() || _dense_live;
 }
 
-PreviewInput GuiApp::source_preview_input() const {
+PreviewInput GuiApp::source_preview_input() {
     PreviewInput in;
     if (const int k = selected_scan(); k >= 0) {
         in.kind = PreviewInput::Kind::Scan;
@@ -226,6 +226,19 @@ PreviewInput GuiApp::source_preview_input() const {
     if (s.is_video) {
         const TelemetryInfo t = _telemetry.get(s.path, true);
         if (t.done) in.file_lenses = t.lenses;
+        if (t.arcturus) {
+            in.tracking = false;
+            in.kept_fps = input_fps(_sources, _sfm_job.prep.video_fps, (size_t)i);
+        }
+        if (t.arcturus && !t.arcturus_display_rotations.empty()) {
+            in.src.look.auto_rotate = false;
+            for (double degrees : t.arcturus_display_rotations) {
+                const double turns = -degrees / 90.;
+                in.video_display_turns.push_back(std::isfinite(turns) &&
+                    std::abs(turns - std::round(turns)) < 1e-5
+                    ? ((int)std::round(turns) % 4 + 4) % 4 : 0);
+            }
+        }
     }
     in.clip_locked = dataset_busy();
     if (s.is_video)
@@ -745,13 +758,31 @@ void GuiApp::poll_sfm_progress() {
             _model_view.move_view(moved);
     #endif
         _live_model = std::move(lm);
-    #if 1
-        // The mapper's frame is the seed pair's, upside down as often as not:
-        // navigate about the cameras' up until the model is levelled.
         float up[3] = {0, 0, 1};
-        if (!_live_model.ds.gauge_oriented) snapshot_up(_live_model, up);
+        if (!_live_model.ds.gauge_oriented) {
+            std::vector<double> rotations;
+            for (const auto& source : _sources) {
+                const auto info = _telemetry.get(source.path, source.is_video);
+                if (!info.arcturus || info.arcturus_display_rotations.empty()) continue;
+                if (_sfm_image_stems.size() != _live_model.n_images)
+                    _sfm_image_stems = read_image_stems(_sfm.features_dir(), _sfm.matches_path());
+                rotations.resize((size_t)_live_model.ds.num_cameras);
+                for (size_t i = 0; i < rotations.size() && i < _live_model.ids.size(); ++i) {
+                    const auto id = _live_model.ids[i];
+                    if (id >= _sfm_image_stems.size()) continue;
+                    const auto folder = fs::path(_sfm_image_stems[id]).parent_path();
+                    if (folder.parent_path().generic_string() != source.subdir) continue;
+                    const auto eye = folder.filename();
+                    if (eye != "cam0" && eye != "cam1") continue;
+                    const size_t track = eye == "cam1" ? 1 : 0;
+                    if (track < info.arcturus_display_rotations.size())
+                        rotations[i] = info.arcturus_display_rotations[track];
+                }
+            }
+            if (snapshot_up(_live_model, up, rotations))
+                _live_model.ds.navigation_up = std::array<float, 3>{up[0], up[1], up[2]};
+        }
         _model_view.set_nav_up(up);
-    #endif
         // The mapper's own output is a wall of per-registration detail, so the
         // default log used to go quiet for the longest step. These are the
         // model in hand, not the bar -- a seed retry starts one over.
@@ -797,6 +828,7 @@ void GuiApp::reset_dataset_preview(bool sweep) {
         f->clear();
         f->destroy_gl();
     }
+    _sfm_image_stems.clear();
     _model_mtime = _pairs_mtime = _matches_mtime = _dense_model_mtime = 0;
     _dense_model_read = {};
     _dense_preview_error.clear();
