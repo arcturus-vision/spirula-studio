@@ -1176,7 +1176,7 @@ private:
     int selected_scan() const;
     bool source_preview_available() const;
     bool run_preview_available();
-    PreviewInput source_preview_input() const;
+    PreviewInput source_preview_input();
     // Who may decode video on the inference device now, and the ffmpeg that
     // can stand in for it.
     void update_source_preview_gpu();

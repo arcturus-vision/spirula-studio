@@ -32,6 +32,7 @@ struct PreviewInput {
     std::string path;
     // How frames are read, as the run reads them (GuiApp::preview_source).
     PreviewSource src;
+    std::vector<int> video_display_turns; // Clockwise quarter turns, display only.
     app::Pano360Layout pano;           // a 360 file's packing; invalid for none
     app::Pano360Options pano_orient;   // ... and how the run turns it
     std::string mask_dir;              // masks that came with the photos
