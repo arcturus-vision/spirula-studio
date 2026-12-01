@@ -11,11 +11,51 @@
 #include <cstdlib>
 #include <cstring>
 #include <limits>
+#include <filesystem>
+#include <map>
+#include <cmath>
 
 namespace app {
 
 using gui::command_exists;
 using gui::run_process;
+
+bool ffmpeg_stereo_keyframes(const std::string& ffmpeg_exe, const std::string& path,
+                     std::array<std::vector<double>, 2> &times,
+                     const std::atomic<bool> &cancel) {
+    std::filesystem::path probe = std::filesystem::path(ffmpeg_exe).parent_path() /
+#ifdef _WIN32
+        "ffprobe.exe";
+#else
+        "ffprobe";
+#endif
+    if (!command_exists(probe.string())) return false;
+    std::map<int, std::vector<double>> tracks;
+    bool valid = true;
+    const int rc = run_process(
+        {probe.string(), "-v", "error", "-select_streams", "v", "-show_entries",
+         "packet=stream_index,pts_time,flags", "-of", "compact=p=0:nk=0", path}, "",
+        [&](const std::string &line) {
+            if (line.find("stream_index=") != 0) return;
+            int stream = -1;
+            double time = 0;
+            char flags[16]{};
+            if (std::sscanf(line.c_str(), "stream_index=%d|pts_time=%lf|flags=%15s",
+                            &stream, &time, flags) != 3 || !std::isfinite(time)) {
+                valid = false;
+                return;
+            }
+            auto &track = tracks[stream];
+            if (flags[0] == 'K') track.push_back(time);
+        }, cancel);
+    if (rc != 0 || !valid || tracks.size() != 2) return false;
+    int eye = 0;
+    for (auto &[stream, track] : tracks) {
+        if (track.empty()) return false;
+        times[eye++] = std::move(track);
+    }
+    return true;
+}
 
 bool ffmpeg_probe_video(const std::string& ffmpeg_exe, const std::string& path,
                         VideoFacts& out, const std::atomic<bool>& cancel) {

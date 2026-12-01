@@ -80,42 +80,6 @@ struct FrameStamp {
     bool intra = false;
 };
 
-bool probe_keyframes(const PrepJob &job, const PrepInput &input,
-                     std::array<std::vector<double>, 2> &times,
-                     const std::atomic<bool> &cancel) {
-    fs::path probe = fs::path(job.ffmpeg_exe).parent_path() /
-#ifdef _WIN32
-        "ffprobe.exe";
-#else
-        "ffprobe";
-#endif
-    if (!command_exists(probe.string())) return false;
-    std::map<int, std::vector<double>> tracks;
-    bool valid = true;
-    const int rc = run_process(
-        {probe.string(), "-v", "error", "-select_streams", "v", "-show_entries",
-         "packet=stream_index,pts_time,flags", "-of", "compact=p=0:nk=0", input.path}, "",
-        [&](const std::string &line) {
-            if (line.find("stream_index=") != 0) return;
-            int stream = -1;
-            double time = 0;
-            char flags[16]{};
-            if (std::sscanf(line.c_str(), "stream_index=%d|pts_time=%lf|flags=%15s",
-                            &stream, &time, flags) != 3 || !std::isfinite(time)) {
-                valid = false;
-                return;
-            }
-            auto &track = tracks[stream];
-            if (flags[0] == 'K') track.push_back(time);
-        }, cancel);
-    if (rc != 0 || !valid || tracks.size() != 2) return false;
-    int eye = 0;
-    for (auto &[stream, track] : tracks) {
-        if (track.empty()) return false;
-        times[eye++] = std::move(track);
-    }
-    return true;
-}
 
 class ArcturusDecoder {
 public:
@@ -182,6 +146,11 @@ private:
         }
         chunk_end = detail::arcturus_chunk_end(times, index, job.arcturus_keyframes);
         std::ofstream script(filter_path);
+        if (input.clipped()) {
+            script << std::setprecision(17) << "trim=start=" << input.clip_start;
+            if (input.clip_end > 0) script << ":end=" << input.clip_end;
+            script << ",";
+        }
         script << detail::arcturus_frame_filter(times, index, chunk_end, job.arcturus_keyframes,
                                                half_frame);
         script.close();
@@ -256,26 +225,13 @@ bool extract_arcturus(const PrepJob &job, const PrepInput &input, const std::str
     const int first_eye = job.arcturus_eye == 2 ? 1 : 0;
     const int end_eye = job.arcturus_eye == 1 ? 1 : 2;
     const int eye_count = end_eye - first_eye;
-    int count =
-        std::clamp((int)std::round((capture.frames.back().time - capture.frames.front().time) *
-                                   input_fps(job, input)),
-                   3, 500);
-    if (job.max_frames > 0)
-        count = std::min(count, job.max_frames);
-    count = std::min(count, (int)capture.frames.size());
+    int count = 0;
     std::vector<sfm::ArcturusFrame> selected;
-    std::vector<double> intervals;
-    for (size_t i = 1; i < capture.frames.size(); ++i) {
-        double dt = capture.frames[i].time - capture.frames[i - 1].time;
-        if (dt > 0)
-            intervals.push_back(dt);
-    }
-    std::sort(intervals.begin(), intervals.end());
-    const double half_frame = intervals[intervals.size() / 2] * .5;
+    const double half_frame = sfm::arcturus_pose_tolerance(capture);
     if (job.arcturus_keyframes) {
         log(amsg::keyframe_scan.get());
         std::array<std::vector<double>, 2> times;
-        if (!probe_keyframes(job, input, times, cancel)) {
+        if (!app::ffmpeg_stereo_keyframes(job.ffmpeg_exe, input.path, times, cancel)) {
             times = {};
             for (int eye = 0; eye < 2; ++eye) {
                 int rc = run_process(
@@ -297,14 +253,18 @@ bool extract_arcturus(const PrepJob &job, const PrepInput &input, const std::str
         }
         if (cancel.load())
             throw std::runtime_error(amsg::err_arcturus_import_cancelled.get());
-        selected = sfm::select_arcturus_keyframes(
-            capture, times, job.max_frames, half_frame, input_fps(job, input));
+        selected = sfm::select_arcturus_import_frames(
+            capture, times, true, job.max_frames, input_fps(job, input),
+            input.clip_start, input.clip_end);
         count = (int)selected.size();
         log(spirula::i18n::format(
             eye_count == 2 ? amsg::keyframe_selected : amsg::keyframe_selected_single,
             {count, eye_count * count, (int)times[0].size(), (int)times[1].size()}));
     } else {
-        selected = sfm::select_arcturus_frames(capture, count);
+        selected = sfm::select_arcturus_import_frames(
+            capture, {}, false, job.max_frames, input_fps(job, input),
+            input.clip_start, input.clip_end);
+        count = (int)selected.size();
     }
     auto rotations = sfm::video_display_rotations(input.path);
     if (rotations.size() != 2)
@@ -326,10 +286,12 @@ bool extract_arcturus(const PrepJob &job, const PrepInput &input, const std::str
     log(amsg::calibrated.get());
     const fs::path marker = fs::path(images) / ".arcturus-poses.txt";
     std::ostringstream identity;
-    identity << "AV1-native-v5 " << fs::file_size(input.path) << ' '
+    identity << "AV1-native-v6 " << fs::file_size(input.path) << ' '
              << (long long)fs::last_write_time(input.path).time_since_epoch().count() << ' '
              << count << ' ' << (job.arcturus_keyframes ? "keyframes" : "uniform")
-             << " eyes=" << job.arcturus_eye;
+             << " eyes=" << job.arcturus_eye << std::setprecision(17)
+             << " clip=" << input.clip_start << ":" << input.clip_end
+             << " fps=" << input_fps(job, input);
     if (!input.subdir.empty()) identity << " prefix=" << input.subdir;
     std::ifstream prior(marker);
     std::string old;

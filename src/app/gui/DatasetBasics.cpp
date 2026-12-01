@@ -155,7 +155,7 @@ void GuiApp::draw_dataset_basics() {
                                      : dmsg::recon_reuse_rebuild);
 
     const bool arcturus = std::any_of(_sources.begin(), _sources.end(),
-        [&](const PrepInput& s) { return _telemetry.get(s.path, s.is_video).arcturus; });
+        [&](const PrepInput& s) { return _telemetry.get(s.path, s.is_video, _ffmpeg_exe).arcturus; });
 
     // Everything down to the frame-rate control is read by feature extraction
     // and after; the frame settings below it were read the moment the run
@@ -196,7 +196,7 @@ void GuiApp::draw_dataset_basics() {
         ImGui::SetNextItemWidth(px(kFieldW));
         const bool recorded = builtin && !_sources.empty() &&
             recorded_lens_combo(ui::detail::label(dmsg::camera_lens),
-                                _telemetry.get(_sources.front().path, _sources.front().is_video));
+                                _telemetry.get(_sources.front().path, _sources.front().is_video, _ffmpeg_exe));
         if (builtin && !recorded) {
             // Kept equal to the first row's by normalize_source_lenses, so
             // this reads the same lens whichever control last wrote it.
@@ -285,7 +285,7 @@ void GuiApp::draw_dataset_basics() {
     for (const PrepInput& s : _sources) any_video = any_video || s.is_video;
     if (any_video) {
         const bool calibrated_only = std::all_of(_sources.begin(), _sources.end(),
-            [&](const PrepInput& s) { return s.is_video && _telemetry.get(s.path, true).arcturus; });
+            [&](const PrepInput& s) { return s.is_video && _telemetry.get(s.path, true, _ffmpeg_exe).arcturus; });
         // The rate itself is a column of the input list, beside the video it
         // describes; what is left here is what it means for all of them.
         ImGui::BeginDisabled(dataset_locked(Stage::Frames));
@@ -472,7 +472,7 @@ void GuiApp::draw_source_cameras() {
             ImGui::SameLine(col);
         ImGui::SetNextItemWidth(px(kFieldW));
         const bool recorded =
-            recorded_lens_combo("##lens", _telemetry.get(in.path, in.is_video));
+            recorded_lens_combo("##lens", _telemetry.get(in.path, in.is_video, _ffmpeg_exe));
         if (!recorded) {
             std::string& stored = group_model(_sources, g);
             int idx = stored.empty() ? -1 : 0;

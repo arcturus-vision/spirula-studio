@@ -37,6 +37,7 @@ struct PreviewInput {
     app::Pano360Options pano_orient;   // ... and how the run turns it
     std::string mask_dir;              // masks that came with the photos
     bool mask_flipped = false;         // ... painting what to remove (PrepJob::flip_found_masks)
+    std::string frame_estimate;       // Calibrated selection count; empty uses the generic estimate.
     float kept_fps = 0.0f;             // the rate a video is extracted at; 0 every frame, < 0 none
     bool clip_locked = false;          // the run has read the clip
     std::string lut;                   // the LUT its frames go through, for Details

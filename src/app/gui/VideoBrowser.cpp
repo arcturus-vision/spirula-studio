@@ -654,7 +654,8 @@ bool draw_lens_switches(int& active_lens, bool locked) {
 }
 
 VideoBrowser::Result VideoBrowser::draw(float height, double& clip_start, double& clip_end,
-                                        bool locked, float kept_fps, int* active_lens) {
+                                        bool locked, float kept_fps, int* active_lens,
+                                        const std::string& frame_estimate) {
     Result r;
     if (_key.empty()) return r;
     set_paused(false);
@@ -850,6 +851,12 @@ VideoBrowser::Result VideoBrowser::draw(float height, double& clip_start, double
     ui::TextDisabled(pmsg::clip_length, {clock_text(kept), clock_text(f.seconds)});
     if (locked) ui::help_on_hover(pmsg::clip_locked);
 
+    if (!frame_estimate.empty()) {
+        ImGui::PushTextWrapPos();
+        ui::TextDisabledRaw(frame_estimate);
+        ImGui::PopTextWrapPos();
+        return r;
+    }
     if (kept_fps < 0.0f) return r;
     const long long frames = kept_fps > 0.0f ? (long long)std::llround(kept * kept_fps)
                                              : (long long)std::llround(kept * f.fps);

@@ -9,6 +9,10 @@
 // later one returns whatever is known by then.
 
 #include <condition_variable>
+#include <array>
+#include <atomic>
+#include <memory>
+#include <tuple>
 #include <deque>
 #include <map>
 #include <mutex>
@@ -17,12 +21,16 @@
 #include <utility>
 #include <vector>
 
+namespace sfm { struct ArcturusCapture; }
+
 namespace gui {
 
 struct TelemetryInfo {
     bool done = false;      // false while the read is still queued or running
     bool video = false;
     bool arcturus = false;
+    std::shared_ptr<const sfm::ArcturusCapture> arcturus_capture;
+    std::shared_ptr<const std::array<std::vector<double>, 2>> arcturus_keyframes;
     std::vector<std::string> arcturus_camera_models;
     std::vector<double> arcturus_display_rotations;
     // A video's streams, and the carrier they came in ("" when none did).
@@ -43,7 +51,7 @@ public:
     ~TelemetryProbe();
 
     // What is known about `path`, queueing the read on the first call.
-    TelemetryInfo get(const std::string& path, bool is_video);
+    TelemetryInfo get(const std::string& path, bool is_video, const std::string& ffmpeg = "ffmpeg");
 
 private:
     void run();
@@ -51,9 +59,9 @@ private:
     std::mutex _mu;
     std::condition_variable _cv;
     std::map<std::string, TelemetryInfo> _known;
-    std::deque<std::pair<std::string, bool>> _queue;
+    std::deque<std::tuple<std::string, bool, std::string>> _queue;
     std::thread _worker;
-    bool _quit = false;
+    std::atomic<bool> _quit{false};
 };
 
 }  // namespace gui

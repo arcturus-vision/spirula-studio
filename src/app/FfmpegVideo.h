@@ -6,6 +6,7 @@
 // to be installed beside it.
 
 #include <atomic>
+#include <array>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -17,6 +18,12 @@
 namespace gui { class ProcessReader; }
 
 namespace app {
+
+// Optional ffprobe packet scan; false leaves callers free to decode instead.
+bool ffmpeg_stereo_keyframes(const std::string& ffmpeg_exe, const std::string& path,
+                            std::array<std::vector<double>, 2>& times,
+                            const std::atomic<bool>& cancel);
+
 
 // What an external ffmpeg says about a video. A zero means it did not say.
 struct VideoFacts {

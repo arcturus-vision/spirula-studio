@@ -1,6 +1,7 @@
 // TelemetryProbe.cpp -- see TelemetryProbe.h.
 
 #include "app/gui/TelemetryProbe.h"
+#include "app/FfmpegVideo.h"
 
 #ifdef SS_TOOL_SFM
 #include "sfm/core/Attitude.h"
@@ -11,6 +12,7 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <stdexcept>
 
 namespace fs = std::filesystem;
 
@@ -26,7 +28,8 @@ bool is_photo(const fs::path& p) {
 }
 #endif
 
-TelemetryInfo probe(const std::string& path, bool is_video) {
+TelemetryInfo probe(const std::string& path, bool is_video, const std::string& ffmpeg,
+                    const std::atomic<bool>& cancel) {
     TelemetryInfo out;
     out.video = is_video;
     out.done = true;
@@ -34,11 +37,17 @@ TelemetryInfo probe(const std::string& path, bool is_video) {
     if (is_video) {
         try {
             sfm::ArcturusCapture capture;
-            out.arcturus = sfm::read_arcturus_capture(path, capture);
+            out.arcturus = sfm::read_arcturus_capture(path, capture, [&] {
+                if (cancel.load()) throw std::runtime_error("cancelled");
+            });
             if (out.arcturus) {
                 out.arcturus_display_rotations = sfm::video_display_rotations(path);
                 for (const auto& camera : capture.cameras)
                     out.arcturus_camera_models.push_back(camera.model);
+                out.arcturus_capture = std::make_shared<const sfm::ArcturusCapture>(std::move(capture));
+                auto keys = std::make_shared<std::array<std::vector<double>, 2>>();
+                if (app::ffmpeg_stereo_keyframes(ffmpeg, path, *keys, cancel))
+                    out.arcturus_keyframes = std::move(keys);
                 return out;
             }
         } catch (const std::exception &) {
@@ -80,6 +89,8 @@ TelemetryInfo probe(const std::string& path, bool is_video) {
     }
 #else
     (void)path;
+    (void)ffmpeg;
+    (void)cancel;
 #endif
     return out;
 }
@@ -95,15 +106,16 @@ TelemetryProbe::~TelemetryProbe() {
     if (_worker.joinable()) _worker.join();
 }
 
-TelemetryInfo TelemetryProbe::get(const std::string& path, bool is_video) {
+TelemetryInfo TelemetryProbe::get(const std::string& path, bool is_video, const std::string& ffmpeg) {
     if (path.empty()) return {};
     std::unique_lock<std::mutex> lk(_mu);
-    auto it = _known.find(path);
+    const std::string key = path + "\n" + ffmpeg;
+    auto it = _known.find(key);
     if (it != _known.end()) return it->second;
     TelemetryInfo pending;
     pending.video = is_video;
-    _known[path] = pending;
-    _queue.push_back({path, is_video});
+    _known[key] = pending;
+    _queue.push_back({path, is_video, ffmpeg});
     if (!_worker.joinable()) _worker = std::thread([this] { run(); });
     lk.unlock();
     _cv.notify_one();
@@ -112,21 +124,20 @@ TelemetryInfo TelemetryProbe::get(const std::string& path, bool is_video) {
 
 void TelemetryProbe::run() {
     for (;;) {
-        std::string path;
+        std::string path, ffmpeg;
         bool is_video = false;
         {
             std::unique_lock<std::mutex> lk(_mu);
             _cv.wait(lk, [this] { return _quit || !_queue.empty(); });
             if (_quit) return;
-            path = _queue.front().first;
-            is_video = _queue.front().second;
+            std::tie(path, is_video, ffmpeg) = _queue.front();
             _queue.pop_front();
         }
         // Outside the lock: reading a multi-gigabyte video's sample table is
         // seconds, and the panel asks about every other row while it happens.
-        TelemetryInfo info = probe(path, is_video);
+        TelemetryInfo info = probe(path, is_video, ffmpeg, _quit);
         std::lock_guard<std::mutex> lk(_mu);
-        _known[path] = info;
+        _known[path + "\n" + ffmpeg] = std::move(info);
     }
 }
 

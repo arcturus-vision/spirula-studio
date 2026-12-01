@@ -1,6 +1,10 @@
 // The dataset screen's right pane: run steps, input preview and live SfM view.
 
 #include "app/gui/GuiApp.h"
+#include "i18n/catalog/Arcturus.h"
+#ifdef SS_TOOL_SFM
+#include "sfm/core/ArcturusCapture.h"
+#endif
 
 #include "app/CubeLut.h"
 #include "app/FramePick.h"
@@ -224,10 +228,27 @@ PreviewInput GuiApp::source_preview_input() {
     if (_sfm_job.prep.track_camera) in.kept_fps = -1.0f;
     in.tracking = _sfm_job.prep.track_camera;
     if (s.is_video) {
-        const TelemetryInfo t = _telemetry.get(s.path, true);
+        const TelemetryInfo t = _telemetry.get(s.path, true, _ffmpeg_exe);
         if (t.done) in.file_lenses = t.lenses;
+        else in.frame_estimate = spirula::i18n::msg::arcturus::estimate_scanning.get();
         if (t.arcturus) {
             in.tracking = false;
+            in.frame_estimate = spirula::i18n::msg::arcturus::estimate_unavailable.get();
+#ifdef SS_TOOL_SFM
+            if (t.arcturus_capture && (!_sfm_job.prep.arcturus_keyframes || t.arcturus_keyframes)) {
+                try {
+                    const auto frames = sfm::select_arcturus_import_frames(
+                        *t.arcturus_capture,
+                        t.arcturus_keyframes ? *t.arcturus_keyframes : std::array<std::vector<double>, 2>{},
+                        _sfm_job.prep.arcturus_keyframes, _sfm_job.prep.max_frames,
+                        input_fps(_sources, _sfm_job.prep.video_fps, (size_t)i), s.clip_start, s.clip_end);
+                    const int eyes = _sfm_job.prep.arcturus_eye == 0 ? 2 : 1;
+                    in.frame_estimate = i18n::format(
+                        spirula::i18n::msg::arcturus::estimate_frames,
+                        {(int)frames.size(), eyes, (int)frames.size() * eyes});
+                } catch (const std::exception& e) { in.frame_estimate = e.what(); }
+            }
+#endif
             in.kept_fps = input_fps(_sources, _sfm_job.prep.video_fps, (size_t)i);
         }
         if (t.arcturus && !t.arcturus_display_rotations.empty()) {
@@ -762,7 +783,7 @@ void GuiApp::poll_sfm_progress() {
         if (!_live_model.ds.gauge_oriented) {
             std::vector<double> rotations;
             for (const auto& source : _sources) {
-                const auto info = _telemetry.get(source.path, source.is_video);
+                const auto info = _telemetry.get(source.path, source.is_video, _ffmpeg_exe);
                 if (!info.arcturus || info.arcturus_display_rotations.empty()) continue;
                 if (_sfm_image_stems.size() != _live_model.n_images)
                     _sfm_image_stems = read_image_stems(_sfm.features_dir(), _sfm.matches_path());

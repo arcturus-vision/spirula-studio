@@ -257,6 +257,45 @@ select_arcturus_keyframes(const ArcturusCapture &capture,
     return selected;
 }
 
+double arcturus_pose_tolerance(const ArcturusCapture& capture) {
+    std::vector<double> intervals;
+    for (size_t i = 1; i < capture.frames.size(); ++i) {
+        const double dt = capture.frames[i].time - capture.frames[i - 1].time;
+        if (dt > 0) intervals.push_back(dt);
+    }
+    if (intervals.empty()) throw std::runtime_error(amsg::keyframe_pose.get());
+    std::sort(intervals.begin(), intervals.end());
+    return intervals[intervals.size() / 2] * .5;
+}
+
+std::vector<ArcturusFrame> select_arcturus_import_frames(
+    const ArcturusCapture& capture, std::array<std::vector<double>, 2> times,
+    bool keyframes, int max_count, double fps, double clip_start, double clip_end) {
+    if (!std::isfinite(fps) || fps < 0 || !std::isfinite(clip_start) ||
+        !std::isfinite(clip_end) || clip_start < 0 || clip_end < 0 ||
+        (clip_end > 0 && clip_end <= clip_start))
+        throw std::runtime_error(amsg::keyframe_rate.get());
+    const auto outside = [&](double time) {
+        return time < clip_start || (clip_end > 0 && time >= clip_end);
+    };
+    if (keyframes) {
+        for (auto& eye : times)
+            eye.erase(std::remove_if(eye.begin(), eye.end(), outside), eye.end());
+        return select_arcturus_keyframes(capture, times, max_count,
+                                        arcturus_pose_tolerance(capture), fps);
+    }
+    ArcturusCapture trimmed;
+    for (const auto& frame : capture.frames)
+        if (!outside(frame.time)) trimmed.frames.push_back(frame);
+    if (trimmed.frames.size() < 3)
+        throw std::runtime_error(amsg::err_invalid_arcturus_frame_count.get());
+    int count = std::clamp((int)std::round(
+        (trimmed.frames.back().time - trimmed.frames.front().time) * fps), 3, 500);
+    if (max_count > 0) count = std::min(count, max_count);
+    count = std::min(count, (int)trimmed.frames.size());
+    return select_arcturus_frames(trimmed, count);
+}
+
 Manifest arcturus_manifest(const ArcturusCapture &capture, const std::string &prefix, int eye) {
     Manifest m;
     m.camera_mode = "folder";

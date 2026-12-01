@@ -32,6 +32,10 @@ std::vector<ArcturusFrame>
 select_arcturus_keyframes(const ArcturusCapture &capture,
                           const std::array<std::vector<double>, 2> &times, int max_count,
                           double pose_tolerance, double fps = 0);
+double arcturus_pose_tolerance(const ArcturusCapture& capture);
+std::vector<ArcturusFrame> select_arcturus_import_frames(
+    const ArcturusCapture& capture, std::array<std::vector<double>, 2> times,
+    bool keyframes, int max_count, double fps, double clip_start, double clip_end);
 Pose arcturus_xr_starting_pose(const Pose &world_from_camera, double display_degrees);
 using ArcturusPoseMap = std::map<std::string, std::pair<Pose, double>>;
 ArcturusPoseMap read_arcturus_poses(const std::string &images);
