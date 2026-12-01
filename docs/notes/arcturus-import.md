@@ -4,18 +4,22 @@ Open or drop an original Arcturus Vision Camera `.mp4` in Spirula Studio,
 choose an output dataset folder, select **Built-in (GPU)** reconstruction,
 and click **Create Dataset**. The camera badge identifies recordings with
 supported calibration and tracking. When reconstruction succeeds, use
-**Open in Trainer** and start training. Checkpoints contain `splat.ply` and
-`splat.xrSceneTransform.json`; copy both to Gaussian XR.
+**Open in Trainer** and start training. For an aligned single recording, copy
+the exported `<name>.ply` and its matching `<name>.xrSceneTransform.json` from
+the run's output folder to Gaussian XR. Keep both files together with the same
+base name.
 
 The importer reads the recording's `gpmd` AVmf/AVmd `json/v1` metadata in C++.
 It retains both video tracks, separate calibrated intrinsics, each timestamp's stereo
 extrinsics, and tracking poses. With I-frame selection disabled, the frame-rate field controls uniform sampling
 across the complete recording (at most 500 stereo instants). Lens guesses,
 sharpness selection and adaptive frame selection do not override that sampling.
-One recording is supported per dataset; separate recordings may have unrelated
-tracking origins. The importer prefers `kb_polar_spline` when present and falls
-back to `kb` / `kb4`. A malformed polar calibration is rejected rather than
-silently replaced with an approximate model.
+Add overlapping recordings to the same dataset to reconstruct them together.
+Each clip retains its own calibration and stereo pairing. Spirula aligns separate
+clips through image matches and skips global tracking alignment and XR starting
+view export for multi-recording datasets. The importer prefers `kb_polar_spline`
+when present and falls back to `kb` / `kb4`. A malformed polar calibration stops
+the import.
 
 **Only use I-frames** is enabled by default. FPS limits the sampling rate over
 paired codec keyframes; zero retains all eligible pairs. The maximum frame count
@@ -26,39 +30,34 @@ Ordinary videos keep their usual sampling behavior.
 
 FFmpeg is required for video decoding and can be selected in Tool locations.
 No Python, COLMAP executable, or external reconstruction pipeline is used.
-Pixels remain in their calibrated, unrotated sensor layout. HLG uses the
+Pixels remain in their calibrated, unrotated sensor layout. Video previews apply
+each eye's display rotation. HLG uses the
 camera player's gamma-1.2 / extended-Reinhard presentation and BT.2020-to-BT.709
-conversion when tagged. RGB output is sRGB. Display rotation is reserved for
-the XR starting view.
+conversion when tagged. RGB output is sRGB.
 
 Spirula's native SfM estimates poses and points with calibrated fisheye cameras.
 Focal lengths may refine; principal point and distortion remain fixed. CPU
 bundle adjustment is used on the validated macOS path. The largest component
 must register at least half the sampled views and contain sparse points.
-A similarity fit establishes metric scale; the first registered camera anchors
-orientation to tracking. A failed coverage or alignment check leaves the
+For a single recording, a similarity fit establishes metric scale and the first
+registered camera anchors orientation to tracking. A failed coverage or alignment check leaves the
 intermediate files for diagnosis and does not report a completed import.
 
-The dataset retains `.arcturus-poses.txt` and `.arcturus-manifest.json` in its
-image directory, `.arcturus-raw-sparse/`, `alignment.json`, and the XR sidecar.
-Training opened from this dataset keeps its metric coordinate frame and native
-fisheye projection. The XR starting view uses a registered camera nearest the
+The dataset retains `.arcturus-poses.txt` and `.arcturus-manifest.json` for each
+recording. A successful single-recording alignment also produces
+`.arcturus-raw-sparse/`, `alignment.json`, and `scene.xrSceneTransform.json`.
+Training opened from an aligned dataset keeps its metric coordinate frame and
+native fisheye projection. The XR starting view uses a registered camera nearest the
 median camera position, its MP4 display rotation, and a level horizontal heading.
-It does not translate the scene to the origin or alter its scale. Changing the
-training scene center or relative scale prevents copying the unchanged sidecar.
+It preserves the scene's origin and scale. The trainer copies the sidecar only
+with no scene centering, relative scale 1, and Y-up export disabled.
 
 Frame reuse requires a completed native import marker matching source size,
 modification time, import version, sampling mode and sampling count. Interrupted extraction is
 retained; restarting replaces its generated frames. Use a fresh dataset folder
-for independent experiments. Reconstruction reuse also requires a successful
+for independent experiments. For a single recording, reconstruction reuse also requires a successful
 `.arcturus-aligned` marker and matching reconstruction settings. A new attempt
 invalidates that marker until alignment succeeds. The original MP4 is never changed.
-
-Native checks: `sfm_arcturus_test`, `sfm_telemetry_test`, and
-`arcturus_import_test RECORDING OUTPUT [MAX_STEREO_INSTANTS] [--keyframes]`.
-Use `0 --keyframes --fps 0` to validate every paired keyframe.
-The last executable drives the same extraction code as the GUI, with real FFmpeg
-decoding. It is a developer validation tool, not required by the application.
 
 ## KBPolarSpline
 
@@ -100,10 +99,9 @@ intersected with segmentation or editor masks. It applies to feature matching an
 training without requiring segmentation weights. Changing eyes rebuilds frames;
 changing the mask angle rebuilds masks and masked reconstruction.
 
-The separate training preset uses SH0, 30,000 iterations, a 1.5 million Gaussian
-cap, and half-width/half-height images. It ignores masked pixels and preserves
-native camera projection and the metric tracking frame. Opening a supported dataset
-selects it only when no explicit training preset or edited settings take precedence.
+Choose the **Arcturus Vision** training preset to use SH0, 30,000 iterations, a
+1.5 million Gaussian cap, and half-width/half-height images. It ignores masked
+pixels and preserves native camera projection and the metric tracking frame.
 Checkpoint resumes retain their saved settings.
 
 ## Pair selection and navigation
@@ -115,13 +113,9 @@ with independent visual audit pairs and normal matching and geometric verificati
 Missing poses use visual selection. Weak or disconnected matches, inadequate image
 coverage, or poor reconstruction agreement trigger a full visual search.
 The GUI exposes this as **Use dataset poses to speed up image-pair selection**.
+Adding a second video turns it off by default. You can enable it manually.
 
 Aligned models record `up_axis 0 -1 0` in `sparse/0/gauge.txt`. Legacy imports use
-the `.arcturus-aligned` marker to recover this navigation direction. Viewers carry
-it through normalization and placement; display rotation adjusts live-preview
-navigation without rotating calibrated images or reconstructed geometry.
-
-Additional checks: `navigation_frame_test`, `polar_frustum_test`,
-`dataset_plan_test`, `preset_roundtrip_test`, and
-`arcturus_import_test --mask-test`. Real-recording tests also accept
-`--eye both|left|right` and `--with-mask`.
+the `.arcturus-aligned` marker to recover this navigation direction. The dataset
+and training viewports use it for navigation. Display rotation adjusts the live
+preview without rotating calibrated images or reconstructed geometry.
