@@ -93,7 +93,7 @@ public:
     // `kept_fps` is the rate it extracts at, 0 every frame, < 0 not a rate. `active_lens`
     // (PrepInput::active_lens) is offered as a switch per lens of two.
     Result draw(float height, double& clip_start, double& clip_end, bool locked,
-                float kept_fps, int* active_lens = nullptr);
+                float kept_fps, int* active_lens = nullptr, const std::string& frame_estimate = {});
     void destroy_gl();
 
 private:

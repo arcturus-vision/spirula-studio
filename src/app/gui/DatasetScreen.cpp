@@ -37,7 +37,7 @@ void GuiApp::draw_dataset_form(float height, bool running) {
     if (!running && _source_probes_ready && !_dataset_preset_chosen) {
         bool ready = true, arcturus = false;
         for (const PrepInput& source : _sources) {
-            const TelemetryInfo info = _telemetry.get(source.path, source.is_video);
+            const TelemetryInfo info = _telemetry.get(source.path, source.is_video, _ffmpeg_exe);
             ready = ready && info.done;
             arcturus = arcturus || info.arcturus;
         }

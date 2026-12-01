@@ -308,6 +308,7 @@ std::optional<PreviewFrame> SourcePreview::selected_frame() const {
 void SourcePreview::show(const PreviewInput& in) {
     const std::string key = reload_key(in);
     _in.kept_fps = in.kept_fps;
+    _in.frame_estimate = in.frame_estimate;
     _in.clip_locked = in.clip_locked;
     _in.lut = in.lut;
     _in.tracking = in.tracking;
@@ -538,7 +539,7 @@ SourcePreview::Result SourcePreview::draw(float height, double* clip_start, doub
             double unused_start = 0.0, unused_end = 0.0;
             const VideoBrowser::Result v = _video.draw(
                 h, clip_start ? *clip_start : unused_start, clip_end ? *clip_end : unused_end,
-                _in.clip_locked || !clip_start, _in.kept_fps, active_lens);
+                _in.clip_locked || !clip_start, _in.kept_fps, active_lens, _in.frame_estimate);
             r.clip_changed = v.clip_changed && clip_start;
             r.want_gpu = v.want_gpu;
             r.lens_changed = v.lens_changed;

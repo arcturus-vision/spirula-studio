@@ -307,6 +307,39 @@ int main(int argc, char **argv) {
             rejected = true;
         }
         require(rejected, "keyframe without nearby tracking rejected");
+        sfm::ArcturusCapture long_capture;
+        for (int i = 0; i < 101; ++i) {
+            sfm::ArcturusFrame sample;
+            sample.time = i * .1;
+            long_capture.frames.push_back(sample);
+        }
+        std::array<std::vector<double>, 2> long_keys;
+        for (int eye = 0; eye < 2; ++eye)
+            for (int i = 0; i <= 10; ++i) long_keys[eye].push_back(i);
+        auto trimmed = sfm::select_arcturus_import_frames(long_capture, long_keys, true, 0, 0, 2, 7);
+        require(trimmed.size() == 5 && trimmed.front().time == 2 && trimmed.back().time == 6,
+                "trim includes start and excludes end before keyframe sampling");
+        trimmed = sfm::select_arcturus_import_frames(long_capture, long_keys, true, 0, .5, 2, 7);
+        require(trimmed.size() == 3 && trimmed[1].time == 4 && trimmed.back().time == 6,
+                "trimmed keyframes obey FPS");
+        trimmed = sfm::select_arcturus_import_frames(long_capture, long_keys, true, 3, 0, 2, 7);
+        require(trimmed.size() == 3 && trimmed[1].time == 4 && trimmed.back().time == 6,
+                "frame cap distributes trimmed keyframes");
+        trimmed = sfm::select_arcturus_import_frames(long_capture, {}, false, 0, 2, 2, 7);
+        require(trimmed.size() == 10 && trimmed.front().time == 2 && trimmed.back().time < 7,
+                "uniform selection uses only trimmed tracking samples");
+        trimmed = sfm::select_arcturus_import_frames(long_capture, long_keys, true, 0, 0, 8, 0);
+        require(trimmed.size() == 3 && trimmed.back().time == 10, "open-ended trim");
+        for (bool keyframes : {false, true}) {
+            rejected = false;
+            try { sfm::select_arcturus_import_frames(long_capture, long_keys, keyframes, 0, 2, 20, 21); }
+            catch (...) { rejected = true; }
+            require(rejected, "empty trims are rejected without expanding outside the selection");
+        }
+        rejected = false;
+        try { sfm::select_arcturus_import_frames(long_capture, long_keys, true, 0, 0, 2, 4); }
+        catch (...) { rejected = true; }
+        require(rejected, "too few trimmed keyframes rejected");
         for (double pitch : {0., .4, 1.5707963267948966, -1.5707963267948966}) {
             for (double display : {0., 90., 180., -90.}) {
                 sfm::Pose camera{sfm::angleAxisToRotation({pitch, 0, 0}), {1, 2, 3}};

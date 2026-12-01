@@ -620,6 +620,12 @@ int main() {
 
     {
         touch(ws / "images" / ".arcturus-manifest.json");
+        expect(plan(made)[Step::Frames].act == Act::Redo,
+               "Arcturus frames made before trim support are rebuilt");
+        const StepRecord previous_frames = read_dataset_record(ws.string()).step(Step::Frames);
+        StepRecord trimmed_frames = previous_frames;
+        trimmed_frames.fields = frames_fields(made.prep);
+        write_step_record(ws.string(), Step::Frames, trimmed_frames);
         StepRecord previous = read_dataset_record(ws.string()).step(Step::Model);
         StepRecord calibrated = previous;
         calibrated.fields = model_fields(made);
@@ -636,6 +642,7 @@ int main() {
         fs::remove(ws / ".arcturus-aligned");
         fs::remove(ws / "scene.xrSceneTransform.json");
         write_step_record(ws.string(), Step::Model, previous);
+        write_step_record(ws.string(), Step::Frames, previous_frames);
     }
 
     // ---- what the record restores ------------------------------------------

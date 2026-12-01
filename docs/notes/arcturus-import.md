@@ -12,7 +12,7 @@ base name.
 The importer reads the recording's `gpmd` AVmf/AVmd `json/v1` metadata in C++.
 It retains both video tracks, separate calibrated intrinsics, each timestamp's stereo
 extrinsics, and tracking poses. With I-frame selection disabled, the frame-rate field controls uniform sampling
-across the complete recording (at most 500 stereo instants). Lens guesses,
+within the selected trim (at most 500 stereo instants). Lens guesses,
 sharpness selection and adaptive frame selection do not override that sampling.
 Add overlapping recordings to the same dataset to reconstruct them together.
 Each clip retains its own calibration and stereo pairing. Spirula aligns separate
@@ -119,3 +119,16 @@ Aligned models record `up_axis 0 -1 0` in `sparse/0/gauge.txt`. Legacy imports u
 the `.arcturus-aligned` marker to recover this navigation direction. The dataset
 and training viewports use it for navigation. Display rotation adjusts the live
 preview without rotating calibrated images or reconstructed geometry.
+
+## Trimmed imports
+
+The preview trim uses an inclusive start and exclusive end, in recording seconds.
+Arcturus extraction applies that interval before I-frame/FPS sampling and the frame
+cap. Uniform sampling also stays within the trim. Original timestamps and tracking
+poses are preserved. Trims with fewer than three usable instants cannot reconstruct.
+
+The preview estimates selected instants, reconstruction eyes, and total images
+using the importer's selector. A background ffprobe packet scan supplies paired
+I-frame timestamps; if unavailable, the preview reports that instead of using
+video FPS as a substitute. Extraction can still fall back to an FFmpeg decode scan.
+Changing the trim invalidates cached extraction so frames are rebuilt.

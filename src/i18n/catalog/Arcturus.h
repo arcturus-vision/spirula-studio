@@ -308,6 +308,9 @@ SS_MSG(keyframes_help,
     NL("Arcturus-opnamen:\n- Gekoppelde codec-I-keyframes met poses.\n- FPS begrenst de snelheid; het maximum telt stereoparen.\n- Adaptieve afstand en scherpte worden genegeerd.\n- Andere video’s gebruiken de normale selectie."),
     RU("Записи Arcturus:\n- Парные ключевые I-кадры кодека с позами.\n- FPS ограничивает частоту; максимум считает стереопары.\n- Адаптивный интервал и резкость игнорируются.\n- Остальные видео: обычная выборка."),
     TR("Arcturus kayıtları:\n- Pozlu, eşlenmiş kodek I anahtar kareleri.\n- FPS hızı sınırlar; üst sınır stereo çiftleri sayar.\n- Uyarlamalı aralık ve keskinlik yok sayılır.\n- Diğer videolarda normal örnekleme kullanılır."));
+SS_MSG_EN(estimate_scanning, "Reading frame selection...");
+SS_MSG_EN(estimate_frames, "Estimated selection: {0} instants x {1} eyes = {2} images");
+SS_MSG_EN(estimate_unavailable, "Frame estimate unavailable: could not read paired I-frame timestamps with ffprobe.");
 SS_MSG_EN(keyframe_scan, "Finding recorded stereo keyframes...");
 SS_MSG(keyframe_selected,
     EN("Stereo pairs: {0} → images: {1} (available keyframes: {2} / {3})"),

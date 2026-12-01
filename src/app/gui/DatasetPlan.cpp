@@ -784,6 +784,8 @@ StepFields frames_fields(const PrepJob& job) {
     add(f, "decoder", "", job.force_external_decode ? "ffmpeg" : "auto");
     add(f, "frame_indices", "", kStreamingFrameExtraction ? "source" : "candidates");
     if (job.max_frames > 0) add(f, "max_frames", "", num(job.max_frames));
+    for (const auto& in : job.inputs)
+        if (arcturus_input(job, in)) add(f, "arcturus_trim", scope_of(in.subdir), "v1");
     if (job.arcturus_eye) add(f, "arcturus_eye", "", num(job.arcturus_eye));
     if (job.arcturus_keyframes) {
         add(f, "arcturus_keyframes", "", onoff(true));
