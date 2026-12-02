@@ -501,7 +501,6 @@ inline bool train_apply_preset(TrainConfig& c, const std::string& name) {
         c.mask_boundary_offset = 0.0f;
         c.apply_loss_for_mask = false;
         c.warp_to_pinhole = false;
-        c.warp_spherical_to_pinhole = false;
         c.orientation_method = "none";
         c.center_method = "none";
         c.auto_scale_poses = false;

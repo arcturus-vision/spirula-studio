@@ -196,7 +196,7 @@ private:
                       bool keep_log = false, std::string seed = "");
     // Route for user-initiated opens: confirms first when training.
     void request_open_dataset(std::string dir);
-    void request_open_dataset(const DatasetFolders& f, bool keep_log = false);
+    void request_open_dataset(const DatasetFolders& f, bool from_dataset = false);
     // The Create Dataset screen on a dataset that already exists, inputs and
     // settings from its record when it has one.
     void open_dataset_screen(const std::string& dir);
@@ -273,7 +273,7 @@ private:
     void draw_leave_modal();
     void draw_quit_modal();
     void handle_back_input();
-    void apply_preset(const std::string& preset);
+    void apply_preset(const std::string& preset, bool reload_dataset = true);
     // A preset the user saved (or a run's config.json). Replaces the whole
     // config the way a built-in preset does, but keeps the GUI-owned context
     // -- which dataset is open, where its runs go.
@@ -956,6 +956,7 @@ private:
     // preset is in use -- it is what the run's config.json records, and what
     // the options editor's "preset default" tooltips are relative to.
     std::string _preset = "3dgs";
+    bool _train_preset_chosen = false;
     ConfigUIState _cfg_ui;
     // Persisted: the last value the user gave save_full_checkpoint by hand. A
     // preset only overrides it by turning it on.

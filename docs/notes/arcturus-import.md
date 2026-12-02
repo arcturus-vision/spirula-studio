@@ -99,7 +99,9 @@ intersected with segmentation or editor masks. It applies to feature matching an
 training without requiring segmentation weights. Changing eyes rebuilds frames;
 changing the mask angle rebuilds masks and masked reconstruction.
 
-Choose the **Arcturus Vision** training preset to use SH0, 30,000 iterations, a
+**Open in Trainer** selects the **Arcturus Vision** training preset for an
+Arcturus dataset when no training preset or settings have been chosen.
+The preset uses SH0, 30,000 iterations, a
 1.5 million Gaussian cap, and half-width/half-height images. It ignores masked
 pixels and preserves native camera projection and the metric tracking frame.
 Checkpoint resumes retain their saved settings.
