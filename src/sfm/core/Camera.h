@@ -334,6 +334,13 @@ static constexpr CamModelInfo kCamModelInfo[] = {
     {CamModel::Equirect, 17, 9, 2, 2, 0, false, 2, "equirectangular"},
 };
 
+inline constexpr int kMaxColmapParams = [] {
+    int count = 0;
+    for (const CamModelInfo& info : kCamModelInfo)
+        if (info.colmap_params > count) count = info.colmap_params;
+    return count;
+}();
+
 inline const CamModelInfo& camInfo(CamModel m) {
     for (const CamModelInfo& i : kCamModelInfo)
         if (i.model == m) return i;
