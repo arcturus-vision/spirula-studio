@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <fstream>
 #include <string>
 
 namespace sfm::slam {
@@ -64,7 +65,7 @@ bool writeTrajectory(const std::string& path, const Trajectory& tr) {
     }
     for (size_t i = 0; i < tr.lens_cameras.size(); i++) {
         const Camera& c = tr.lens_cameras[i];
-        double d[12];
+        double d[kMaxColmapParams];
         packColmap(c, d);
         std::fprintf(f, "camera %zu %s %d %d", i, camInfo(c.model).cli_name, c.width, c.height);
         for (int k = 0; k < camInfo(c.model).colmap_params; k++) std::fprintf(f, " %.12g", d[k]);
@@ -92,20 +93,20 @@ bool writeTrajectory(const std::string& path, const Trajectory& tr) {
 
 bool readTrajectory(const std::string& path, Trajectory& tr, std::string& error) {
     tr = Trajectory();
-    FILE* f = std::fopen(path.c_str(), "r");
-    if (!f) {
+    std::ifstream file(path);
+    if (!file) {
         error = "cannot open " + path;
         return false;
     }
-    char line[512];
+    std::string row;
     int version = 0;
-    if (!std::fgets(line, sizeof line, f) || std::sscanf(line, "spirula-track %d", &version) != 1 ||
+    if (!std::getline(file, row) || std::sscanf(row.c_str(), "spirula-track %d", &version) != 1 ||
         version != kTrackVersion) {
-        std::fclose(f);
         error = path + " is not a camera track this build reads";
         return false;
     }
-    while (std::fgets(line, sizeof line, f)) {
+    while (std::getline(file, row)) {
+        const char* line = row.c_str();
         int a = 0, b = 0, c = 0, d = 0;
         long long idx = 0;
         double v[12];
@@ -122,11 +123,14 @@ bool readTrajectory(const std::string& path, Trajectory& tr, std::string& error)
             if (!known) continue;
             cam.width = b;
             cam.height = c;
-            double p[12] = {0};
+            double p[kMaxColmapParams]{};
             const char* at = line + used;
             for (int k = 0; k < camInfo(cam.model).colmap_params; k++) {
                 int n = 0;
-                if (std::sscanf(at, "%lf%n", &p[k], &n) != 1) break;
+                if (std::sscanf(at, "%lf%n", &p[k], &n) != 1) {
+                    error = path + " has an incomplete camera record";
+                    return false;
+                }
                 at += n;
             }
             unpackColmap(cam, p);
@@ -177,7 +181,10 @@ bool readTrajectory(const std::string& path, Trajectory& tr, std::string& error)
             tr.frames.push_back(fr);
         }
     }
-    std::fclose(f);
+    if (file.bad()) {
+        error = "cannot read " + path;
+        return false;
+    }
     return true;
 }
 

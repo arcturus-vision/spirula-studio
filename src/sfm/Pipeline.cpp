@@ -727,7 +727,7 @@ uint64_t sensorCalibrationFingerprint(const TelemetryPriors& priors,
         h.add(c.width);
         h.add(c.height);
         h.add(c.pixel_scale);
-        double p[16]{};
+        double p[kMaxColmapParams]{};
         packColmap(c, p);
         for (int i = 0; i < camColmapParams(c.model); i++) h.add(p[i]);
     }
