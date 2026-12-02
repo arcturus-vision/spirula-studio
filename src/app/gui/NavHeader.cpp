@@ -108,7 +108,7 @@ void GuiApp::draw_dataset_links(const DatasetFolders& f, unsigned links, float r
         const bool from_dataset = _screen == Screen::NewDataset;
         if (ui::IconTextButton(dmsg::open_in_trainer, Icon::Train,
                                from_dataset ? ui::Tone::Primary : ui::Tone::Ghost))
-            request_open_dataset(f, /*keep_log=*/from_dataset);
+            request_open_dataset(f, from_dataset);
         ui::help_on_hover_disabled(msg::link_train_help);
     }
     if (links & kLinkEdit) {

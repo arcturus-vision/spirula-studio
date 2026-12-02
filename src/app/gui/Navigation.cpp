@@ -4,6 +4,7 @@
 #include "app/gui/GuiApp.h"
 
 #include "app/CrashLog.h"
+#include "data/ArcturusRecording.h"
 #include "data/RoiDocument.h"
 #include "data/SparseEdit.h"
 #include "dense/Artifact.h"
@@ -131,9 +132,19 @@ void GuiApp::request_open_dataset(std::string dir) {
     request_open_dataset(DatasetFolders{std::move(dir)});
 }
 
-void GuiApp::request_open_dataset(const DatasetFolders& f, bool keep_log) {
-    request_leave(Screen::Train, [this, f, keep_log] {
-        open_dataset(f.dir, f.image_dir, f.mask_dir, f.mask_flipped, keep_log);
+void GuiApp::request_open_dataset(const DatasetFolders& f, bool from_dataset) {
+    request_leave(Screen::Train, [this, f, from_dataset] {
+        if (from_dataset && !_train_preset_chosen && _train_presets.file.empty() &&
+            _cfg_ui.touched.empty() && _cfg.resume.empty() && _preset == "3dgs") {
+            const fs::path root = fs::u8path(f.dir);
+            const fs::path images = root / fs::u8path(
+                f.image_dir.empty() ? _defaults.image_dir : f.image_dir);
+            std::error_code ec;
+            if (fs::exists(root / "scene.xrSceneTransform.json", ec) ||
+                spirula::has_arcturus_manifest(images))
+                apply_preset("arcturus-vision", /*reload_dataset=*/false);
+        }
+        open_dataset(f.dir, f.image_dir, f.mask_dir, f.mask_flipped, from_dataset);
     }, Pending::OpenDataset);
 }
 

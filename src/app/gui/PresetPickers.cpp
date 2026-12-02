@@ -138,7 +138,7 @@ template PresetChoice preset_combo<MeshPreset>(const char*, const PresetPicker<M
                                                const std::string&, const std::string&,
                                                const std::vector<BuiltinRow>&, bool);
 
-void GuiApp::apply_preset(const std::string& preset) {
+void GuiApp::apply_preset(const std::string& preset, bool reload_dataset) {
     if (native_work_busy() || _batch_active) return;
     TrainConfig fresh;
     train_apply_preset(fresh, preset);
@@ -163,7 +163,7 @@ void GuiApp::apply_preset(const std::string& preset) {
     fresh.finish_command = _cfg.finish_command;
     _cfg = fresh;
     _cfg_ui.touched.clear();
-    if (!_cfg.data.empty()) {
+    if (reload_dataset && !_cfg.data.empty()) {
         detach_session_views();
         _runner.load_dataset(_cfg, _preset);
     }
@@ -575,6 +575,7 @@ bool GuiApp::draw_preset_picker() {
             if (ui::DetailSelectableRaw(("##" + label).c_str(), label.c_str(),
                                         preset_help(p.name).c_str(), sel)) {
                 apply_preset(p.name);
+                _train_preset_chosen = true;
                 applied = true;
             }
             preset_hover(preset_help(p.name), {});

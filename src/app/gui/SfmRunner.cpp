@@ -453,13 +453,6 @@ void SfmRunner::apply_status(const RunStatus& st) {
 // The panel's per-input rows become the manifest's camera groups, keyed on the
 // sub-folder each input's frames went into. The focal is a fraction of the
 // width up to here: the width is not known until the frames exist.
-static bool has_arcturus_manifest(const std::string &images) {
-    for (const auto &entry : fs::recursive_directory_iterator(images))
-        if (entry.path().filename() == ".arcturus-manifest.json")
-            return true;
-    return false;
-}
-
 sfm::Manifest SfmRunner::build_manifest(const SfmJob& job, const PrepResult& prep) {
     const std::string& ws = job.prep.workspace;
     sfm::Manifest man;
@@ -830,7 +823,7 @@ std::vector<std::string> SfmRunner::recon_args(const SfmJob& job,
     }
     argv.push_back(job.tracking_selection ? "--tracking-selection" : "--no-tracking-selection");
     argv.push_back("--stereo-selection");
-    if (has_arcturus_manifest(prep.image_dir)) {
+    if (spirula::has_arcturus_manifest(prep.image_dir)) {
         argv.insert(argv.end(),
                     {"--no-refine-extra-params", "--no-final-extra-params", "--exif-orientation",
                      "none", "--ba-real", "cpu", "--ba-real-coarse", "cpu"});
@@ -1017,7 +1010,7 @@ void SfmRunner::run(SfmJob job) {
         }
         plan = plan_dataset(planned, prior, rec, req, &plan, Step::Model);
         if (!scanner_only) say(Step::Model);
-        const bool arcturus = has_arcturus_manifest(prep.image_dir);
+        const bool arcturus = spirula::has_arcturus_manifest(prep.image_dir);
         const auto aligned_marker = ws / ".arcturus-aligned";
         const bool reuse_model = scanner_only || !makes(plan[Step::Model].act);
         if (!reuse_model) {
