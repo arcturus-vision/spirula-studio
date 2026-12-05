@@ -78,6 +78,13 @@ void GuiApp::launch_training(const TrainConfig& cfg, const std::string& preset) 
     write_run_settings(_train_log);
     _train_clock = ProgressClock{};
     _runner.start_training(cfg, preset, log_file.string());
+    if (_desktop_job &&
+        ((_desktop_phase == "ready" && cfg.data == _desktop_dataset) ||
+         (_desktop_phase == "reconstruction" && _dataset_run_builtin && cfg.data == _sfm.dataset_dir()))) {
+        _desktop_dataset = cfg.data;
+        _desktop_steps = cfg.num_iterations;
+        _desktop_phase = "training";
+    }
 }
 
 void GuiApp::start_training() {
@@ -172,6 +179,8 @@ void GuiApp::draw_train() {
         ui::BeginCard("##trainrun", w);
         ui::CardTitle(msg::section_training);
         draw_train_controls();
+        draw_desktop_inbox_toggle();
+        draw_desktop_send_controls();
         draw_metrics();
         ui::EndCard();
         _train_footer_h = ImGui::GetItemRectSize().y;

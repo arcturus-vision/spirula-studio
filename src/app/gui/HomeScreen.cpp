@@ -213,6 +213,8 @@ void GuiApp::draw_home() {
 
     ImGui::SetCursorPosX(ImGui::GetCursorPosX() + indent);
     ImGui::BeginChild("##home", ImVec2(left_w, 0), ImGuiChildFlags_NavFlattened);
+    draw_desktop_home_uploads();
+    draw_desktop_inbox_toggle();
     const float spacing = ImGui::GetStyle().ItemSpacing.x;
     const float half = std::floor(0.5f * (left_w - spacing));
     const float tile_h = px(76.0f);

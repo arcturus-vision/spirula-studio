@@ -243,6 +243,25 @@ SS_MSG(stage_matching_images,
     RU("Сопоставление снимков"),
     TR("Görüntüler eşleştiriliyor"));
 
+SS_MSG(stage_matching_selection, EN("Selecting image pairs"), JA("画像ペアを選択"),
+       ZH_HANS("选择图像对"), ZH_HANT("選擇影像配對"), KO("이미지 쌍 선택"),
+       DE("Bildpaare auswählen"), FR("Sélection des paires d’images"),
+       ES("Seleccionar pares de imágenes"),
+       PT("Selecionar pares de imagens"),
+       IT("Selezione delle coppie di immagini"), NL("Beeldparen selecteren"),
+       RU("Выбор пар снимков"), TR("Görüntü çiftlerini seçme"));
+
+SS_MSG(stage_matching_verification, EN("Matching and verifying features"),
+       JA("特徴点の照合と検証"), ZH_HANS("匹配并验证特征"), ZH_HANT("比對並驗證特徵"),
+       KO("특징점 매칭 및 검증"), DE("Merkmale zuordnen und prüfen"),
+       FR("Correspondance et vérification des points"),
+       ES("Emparejar y verificar rasgos"),
+       PT("Corresponder e verificar pontos"),
+       IT("Abbinamento e verifica dei punti"),
+       NL("Kenmerken koppelen en controleren"),
+       RU("Сопоставление и проверка признаков"),
+       TR("Öznitelikleri eşleştirme ve doğrulama"));
+
 SS_MSG(stage_reading_features,
     EN("Reading the features"),
     JA("特徴点を読み込んでいます"),

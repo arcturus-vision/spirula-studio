@@ -11,6 +11,7 @@
 #include "app/gui/CommandPalette.h"
 #include "app/gui/CommandRunner.h"
 #include "app/gui/CompareView.h"
+#include "app/gui/DesktopInbox.h"
 #include "app/gui/Fonts.h"
 #include "app/gui/ConfigUI.h"
 #include "app/gui/FileDialog.h"
@@ -454,6 +455,20 @@ private:
 
     // ---- the frame around every screen (Shell.cpp) ----
     void draw_menu_bar();
+    void pump_desktop_inbox();
+    void draw_desktop_inbox();
+    void draw_desktop_inbox_toggle();
+    void draw_desktop_home_uploads();
+    void open_desktop_upload(const std::string &id);
+    void draw_desktop_send_controls();
+    bool desktop_ready() const;
+    std::filesystem::path desktop_saved_model();
+    DesktopInbox _desktop_inbox;
+    std::optional<DesktopInbox::Job> _desktop_job;
+    std::string _desktop_phase, _desktop_dataset, _desktop_error;
+    int _desktop_steps = 0;
+    bool _show_desktop_inbox = false;
+    bool _desktop_accept_jobs = false;
     // The workspaces down the left edge, and the settings button under them.
     void draw_rail(float height);
     // Where a workspace's rail button goes: its screen, or a picker first

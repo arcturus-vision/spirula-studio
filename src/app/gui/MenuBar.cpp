@@ -7,6 +7,7 @@
 #include "app/gui/Ui.h"
 #include "i18n/Locale.h"
 #include "i18n/catalog/Brand.h"
+#include "i18n/catalog/DesktopWorker.h"
 #include "i18n/catalog/Gui.h"
 
 #include "imgui.h"
@@ -79,6 +80,8 @@ void GuiApp::draw_menu_bar() {
         ImGui::EndMenu();
     }
     if (ui::BeginMenu(msg::menu_view)) {
+        if (ui::MenuItem(spirula::i18n::msg::desktop_worker::inbox_title))
+            _show_desktop_inbox = true;
         if (ui::MenuItem(msg::menu_show_log, chord_label(ImGuiMod_Ctrl | ImGuiKey_L).c_str(), &_show_log))
             _layout_dirty = true;
         if (ui::MenuItem(msg::menu_show_settings, nullptr, &_show_settings))

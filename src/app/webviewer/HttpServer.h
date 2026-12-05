@@ -2,7 +2,8 @@
 
 // HttpServer -- minimal dependency-free HTTP/1.0 server for the CLI viewer.
 //
-// Deliberately tiny: GET only, serial request handling on one background
+// By default GET-only, with optional bounded inbox uploads and file responses.
+// Serial request handling on one background
 // thread (the viewer protocol is polling + latest-wins, so serialization is
 // part of the contract), Connection: close per request. Handlers run on the
 // server thread; anything slow (rendering) hands off and waits.
@@ -12,6 +13,7 @@
 
 #include <atomic>
 #include <cstdint>
+#include <filesystem>
 #include <functional>
 #include <map>
 #include <string>
@@ -19,6 +21,8 @@
 #include <vector>
 
 struct HttpRequest {
+    std::map<std::string, std::string> headers;
+    std::vector<uint8_t> body;
     std::string method;                          // "GET"
     std::string path;                            // "/render" (percent-decoded)
     std::map<std::string, std::string> query;    // decoded key -> value
@@ -36,6 +40,7 @@ struct HttpResponse {
     int status = 200;
     std::string content_type = "text/plain";
     std::vector<uint8_t> body;
+    std::filesystem::path file;
 
     static HttpResponse text(int status, const std::string& s,
                              const std::string& type = "text/plain") {
@@ -60,6 +65,8 @@ public:
     // Bind + start the accept loop on a background thread. Throws on bind
     // failure (port in use etc.).
     void start(const std::string& host, int port);
+    // Opt-in body handling for the desktop inbox; viewer routes stay GET-only.
+    void inbox(Handler handler) { _inbox = std::move(handler); }
     void stop();
 
     ~HttpServer() { stop(); }
@@ -67,6 +74,7 @@ public:
 private:
     void serve_loop();
     std::map<std::string, Handler> _routes;
+    Handler _inbox;
     std::atomic<bool> _running{false};
     std::thread _thread;
     intptr_t _listen_fd = -1;

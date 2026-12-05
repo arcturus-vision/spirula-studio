@@ -419,12 +419,16 @@ void SfmRunner::apply_status(const RunStatus& st) {
         // each is a bar of its own.
         case 6: set_stage_if_new(Stage::Matching, lmsg::stage_reading_features.get());
                 _prog.count(Stage::Matching, st.done, st.total); break;
-        case 7: set_stage_if_new(Stage::Matching, lmsg::stage_selecting_pairs.get());
-                _prog.count(Stage::Matching, st.done, st.total); break;
+        case 7:
+            set_stage_if_new(Stage::Matching, lmsg::stage_matching_selection.get());
+            _prog.count(Stage::Matching, st.done, st.total);
+            break;
         case 10: set_stage_if_new(Stage::Matching, lmsg::stage_measuring_focals.get());
                  _prog.count(Stage::Matching, st.done, st.total); break;
-        case 1: set_stage_if_new(Stage::Matching, lmsg::stage_matching_images.get());
-                _prog.count(Stage::Matching, st.done, st.total); break;
+        case 1:
+            set_stage_if_new(Stage::Matching, lmsg::stage_matching_verification.get());
+            _prog.count(Stage::Matching, st.done, st.total);
+            break;
         // One bar over the whole step, whatever it is doing: a seed retry comes
         // back to seeding mid-run, and the finishing solves place no image.
         case 2: case 3: case 4: case 8: case 9: case 11: {

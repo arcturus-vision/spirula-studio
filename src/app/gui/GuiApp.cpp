@@ -49,6 +49,13 @@ namespace gui {
 GuiApp::GuiApp() {
     init_dense();
     load_settings();
+    if (_desktop_accept_jobs) {
+        try {
+            _desktop_inbox.start(fs::path(app::config_dir()) / "desktop-inbox");
+        } catch (const std::exception& e) {
+            _desktop_error = e.what();
+        }
+    }
     for (const std::string& product : app::vulkan_layers_turned_off())
         log(spirula::i18n::format(spirula::i18n::msg::log::vk_layer_turned_off, {product}));
     // Before the first frame, so an entry that is gone is never drawn.
@@ -159,6 +166,7 @@ void GuiApp::open_render_output_pick(const std::string& start, const std::string
 GuiApp::~GuiApp() = default;
 
 void GuiApp::shutdown() {
+    _desktop_inbox.stop();
     if (_dense_delete.valid()) _dense_delete.wait();
     save_settings();
     if (!_batch_save.save(_batch)) {
@@ -282,6 +290,7 @@ void GuiApp::load_settings() {
         else if (k == "log_details") _log_details = v != "0";
         else if (k == "show_preview") _show_preview = v != "0";
         else if (k == "preview_h") _preview_h = (float)atof(v.c_str());
+        else if (k == "desktop_accept_jobs") _desktop_accept_jobs = v == "1";
         else if (k == "show_settings") _show_settings = v != "0";
         else if (k == "native_dialogs") _dialog.use_native(v != "0");
         else if (k == "theme") appearance().theme = v == "graphite" ? Appearance::Theme::Graphite
@@ -350,6 +359,7 @@ void GuiApp::save_settings() {
     std::fprintf(f, "log_details=%d\n", _log_details ? 1 : 0);
     std::fprintf(f, "show_preview=%d\n", _show_preview ? 1 : 0);
     std::fprintf(f, "preview_h=%.1f\n", _preview_h);
+    std::fprintf(f, "desktop_accept_jobs=%d\n", _desktop_accept_jobs ? 1 : 0);
     std::fprintf(f, "show_settings=%d\n", _show_settings ? 1 : 0);
     std::fprintf(f, "native_dialogs=%d\n", _dialog.native_enabled() ? 1 : 0);
     const Appearance::Theme theme = appearance().theme;
@@ -566,6 +576,8 @@ void GuiApp::frame() {
     // briefly idle, and a stale _parse_dirty would start a dataset parse right
     // where the next row wants the engine.
     advance_batch();
+    pump_desktop_inbox();
+    draw_desktop_inbox();
 
     // A run that saved its model is one to come back to; a batch's too.
     if (const TrainRunner::Phase ph = _runner.phase(); ph != _seen_phase) {

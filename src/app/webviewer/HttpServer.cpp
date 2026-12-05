@@ -2,9 +2,12 @@
 
 #include "app/webviewer/HttpServer.h"
 
+#include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <cstdio>
 #include <cstring>
+#include <fstream>
 #include <stdexcept>
 
 #ifdef _WIN32
@@ -132,9 +135,10 @@ const char* status_text(int code) {
     }
 }
 
-void serve_request(socket_t client, const std::string& head,
-                   const std::map<std::string, HttpServer::Handler>& routes) {
+void serve_request(socket_t client, const std::string &head, const std::map<std::string, HttpServer::Handler> &routes,
+                   const HttpServer::Handler &inbox, const std::atomic<bool> &running) {
     HttpResponse resp;
+    std::string range;
     // Request line: METHOD SP target SP version.
     size_t eol = head.find("\r\n");
     std::string line = head.substr(0, eol);
@@ -164,8 +168,73 @@ void serve_request(socket_t client, const std::string& head,
             }
         }
 
+        bool body_ok = true;
+        if (inbox) {
+            const size_t end = head.find("\r\n\r\n");
+            size_t at = eol + 2;
+            while (at < end) {
+                const size_t next = head.find("\r\n", at);
+                const auto line = head.substr(at, next - at);
+                const auto colon = line.find(':');
+                if (colon == std::string::npos) {
+                    body_ok = false;
+                    break;
+                }
+                auto key = line.substr(0, colon);
+                std::transform(key.begin(), key.end(), key.begin(), [](unsigned char c) { return std::tolower(c); });
+                auto value = line.substr(colon + 1);
+                value.erase(0, value.find_first_not_of(" \t"));
+                if (!req.headers.emplace(key, value).second) {
+                    body_ok = false;
+                    break;
+                }
+                at = next + 2;
+            }
+            size_t length = 0;
+            try {
+                if (req.headers.count("content-length")) {
+                    const auto &value = req.headers.at("content-length");
+                    if (value.empty() || value.find_first_not_of("0123456789") != std::string::npos)
+                        throw std::runtime_error("bad length");
+                    length = std::stoull(value);
+                }
+            } catch (...) {
+                body_ok = false;
+            }
+            body_ok = body_ok && length <= 8 * 1024 * 1024 && !req.headers.count("transfer-encoding") &&
+                      !req.headers.count("origin");
+            if (body_ok) {
+                if (req.headers.count("expect")) {
+                    const std::string ready = "HTTP/1.1 100 Continue\r\n\r\n";
+                    send_all(client, ready.data(), ready.size());
+                }
+                req.body.assign(head.begin() + end + 4, head.end());
+                if (req.body.size() > length)
+                    body_ok = false;
+                while (body_ok && req.body.size() < length && running) {
+                    char buf[65536];
+                    const int n = recv(client, buf, (int)std::min(sizeof buf, length - req.body.size()), 0);
+                    if (n <= 0) {
+                        body_ok = false;
+                        break;
+                    }
+                    req.body.insert(req.body.end(), buf, buf + n);
+                }
+                body_ok = body_ok && req.body.size() == length;
+            }
+        }
+        if (req.headers.count("range"))
+            range = req.headers.at("range");
         auto it = routes.find(req.path);
-        if (req.method != "GET") {
+        if (!body_ok) {
+            resp = HttpResponse::text(400, "invalid request");
+        } else if (inbox) {
+            try {
+                resp = inbox(req);
+            } catch (const std::exception &) {
+                resp = HttpResponse::text(400, "invalid request");
+            }
+        } else if (req.method != "GET") {
             resp = HttpResponse::text(400, "GET only");
         } else if (it == routes.end()) {
             resp = HttpResponse::text(404, "not found");
@@ -179,16 +248,70 @@ void serve_request(socket_t client, const std::string& head,
         }
     }
 
-    char hdr[256];
+    std::ifstream file;
+    uint64_t bytes = resp.body.size();
+    if (!resp.file.empty()) {
+        file.open(resp.file, std::ios::binary | std::ios::ate);
+        if (!file || file.tellg() < 0) {
+            file.close();
+            resp = HttpResponse::text(404, "missing result");
+            bytes = resp.body.size();
+        } else {
+            bytes = (uint64_t)file.tellg();
+            file.seekg(0);
+        }
+    }
+    std::string extra;
+    if (file.is_open()) {
+        extra = "Accept-Ranges: bytes\r\n";
+        if (!range.empty()) {
+            const auto total = bytes;
+            try {
+                if (range.compare(0, 6, "bytes=") != 0)
+                    throw std::runtime_error("range");
+                const auto dash = range.find('-', 6);
+                if (dash == std::string::npos || dash == 6)
+                    throw std::runtime_error("range");
+                const auto first = range.substr(6, dash - 6), last = range.substr(dash + 1);
+                if (first.find_first_not_of("0123456789") != std::string::npos ||
+                    last.find_first_not_of("0123456789") != std::string::npos)
+                    throw std::runtime_error("range");
+                const auto begin = std::stoull(first);
+                const auto end = last.empty() ? total - 1 : std::min<uint64_t>(std::stoull(last), total - 1);
+                if (!total || begin >= total || begin > end)
+                    throw std::runtime_error("range");
+                file.seekg(begin);
+                bytes = end - begin + 1;
+                resp.status = 206;
+                extra += "Content-Range: bytes " + std::to_string(begin) + "-" + std::to_string(end) + "/" +
+                         std::to_string(total) + "\r\n";
+            } catch (...) {
+                file.close();
+                resp = HttpResponse::text(416, "range not satisfiable");
+                bytes = resp.body.size();
+                extra += "Content-Range: bytes */" + std::to_string(total) + "\r\n";
+            }
+        }
+    }
+    char hdr[512];
     int n = std::snprintf(hdr, sizeof hdr,
-        "HTTP/1.0 %d %s\r\nContent-Type: %s\r\nContent-Length: %zu\r\n"
-        "Access-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n",
-        resp.status, status_text(resp.status),
-        resp.content_type.c_str(), resp.body.size());
-    // A client that hangs up mid-response (tab refresh, latest-wins drop) is
-    // routine: the send fails and the connection is closed.
-    if (send_all(client, hdr, (size_t)n) && !resp.body.empty())
-        send_all(client, resp.body.data(), resp.body.size());
+                          "HTTP/1.0 %d %s\r\nContent-Type: %s\r\nContent-Length: %zu\r\n"
+                          "%s%sConnection: close\r\n\r\n",
+                          resp.status, status_text(resp.status), resp.content_type.c_str(), (size_t)bytes,
+                          extra.c_str(), inbox ? "" : "Access-Control-Allow-Origin: *\r\n");
+    // A disconnected client ends this response without stopping the listener.
+    if (send_all(client, hdr, (size_t)n)) {
+        if (file.is_open()) {
+            char chunk[65536];
+            while (running && file && bytes) {
+                file.read(chunk, std::min<uint64_t>(sizeof chunk, bytes));
+                bytes -= file.gcount();
+                if (file.gcount() > 0 && !send_all(client, chunk, (size_t)file.gcount()))
+                    break;
+            }
+        } else if (!resp.body.empty())
+            send_all(client, resp.body.data(), resp.body.size());
+    }
 }
 
 }  // namespace
@@ -219,7 +342,9 @@ void HttpServer::start(const std::string& host, int port) {
     }
     if (bind(fd, (sockaddr*)&addr, sizeof addr) != 0) {
         close_socket(fd);
-        throw std::runtime_error("HttpServer: cannot bind port " + std::to_string(port));
+        throw std::runtime_error("Could not open port " + std::to_string(port) +
+                                 ". Another copy of Spirula may already be running. "
+                                 "Close the other copy, then try again.");
     }
     if (listen(fd, 8) != 0) {
         close_socket(fd);
@@ -271,7 +396,8 @@ void HttpServer::serve_loop() {
             bool done = now > p.deadline;
             if (fds[i + 1].revents) {
                 Head h = read_head(p.fd, p.head);
-                if (h == Head::Complete) serve_request(p.fd, p.head, _routes);
+                if (h == Head::Complete)
+                    serve_request(p.fd, p.head, _routes, _inbox, _running);
                 done = h != Head::Partial;
             }
             if (done) {
@@ -284,8 +410,30 @@ void HttpServer::serve_loop() {
         pending.resize(kept);
 
         if (fds[0].revents & POLLIN) {
-            socket_t client = accept((socket_t)_listen_fd, nullptr, nullptr);
+            sockaddr_in peer{};
+#ifdef _WIN32
+            int peer_size = sizeof peer;
+#else
+            socklen_t peer_size = sizeof peer;
+#endif
+            socket_t client = accept((socket_t)_listen_fd, (sockaddr *)&peer, &peer_size);
+            const uint32_t ip = ntohl(peer.sin_addr.s_addr);
+            if (client != kInvalidSocket && _inbox &&
+                !((ip >> 24) == 10 || (ip >> 24) == 127 || (ip >> 20) == 0xac1 || (ip >> 16) == 0xc0a8 ||
+                  (ip >> 16) == 0xa9fe)) {
+                close_socket(client);
+                continue;
+            }
             if (client != kInvalidSocket) {
+                if (_inbox) {
+#ifdef _WIN32
+                    DWORD timeout = 2000;
+#else
+                    timeval timeout{2, 0};
+#endif
+                    setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, (const char *)&timeout, sizeof timeout);
+                    setsockopt(client, SOL_SOCKET, SO_SNDTIMEO, (const char *)&timeout, sizeof timeout);
+                }
                 if (pending.size() == kMaxPending) {
                     close_socket(pending.front().fd);
                     pending.erase(pending.begin());
