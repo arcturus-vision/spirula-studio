@@ -482,12 +482,38 @@ HttpResponse DesktopInbox::handle(const HttpRequest &r) {
     }
     if (r.method != "POST")
         return HttpResponse::text(405, "method not allowed");
-    if (suffix == "/submit" && j.state == "receiving") {
+    const bool retry = suffix == "/retry";
+    if (retry) {
+        if (j.state != "failed" && j.state != "cancelled")
+            return HttpResponse::text(409, "not retryable");
+        if (j.mode == "delivery")
+            return HttpResponse::text(409, "Use Send to Frame to retry this delivery.");
+        if (admission_busy())
+            return HttpResponse::text(
+                423, "Spirula is busy. Finish or stop the current work, then return to Home and retry.");
+        j.state = "receiving";
+        j.stage.clear();
+        j.stage_detail.clear();
+        j.progress = j.eta = -1;
+        j.cancel = false;
+        j.error.clear();
+        save(j);
+    }
+    if ((retry || suffix == "/submit") && j.state == "receiving") {
+        const auto reject_capture = [&](Job &job, const char *reason) {
+            job.state = "failed";
+            job.error = reason;
+            save(job);
+            return HttpResponse::text(400, reason);
+        };
+        const auto size = fs::exists(input) ? fs::file_size(input) : 0;
+        if (size < j.bytes)
+            return retry ? HttpResponse::json(view(j)) : HttpResponse::text(400, "capture incomplete");
+        if (size != j.bytes || !fs::is_regular_file(input))
+            return reject_capture(j, "Invalid recording size. Start a new upload.");
         const auto expected = j.hash;
-        const auto bytes = j.bytes;
         lock.unlock();
-        const bool valid = fs::is_regular_file(input) && fs::file_size(input) == bytes &&
-                           spirula::sha256_file(input.string()) == expected;
+        const bool valid = spirula::sha256_file(input.string()) == expected;
         lock.lock();
         // Delivery insertion can move the jobs while hashing without the lock.
         const auto verified = std::find_if(_jobs.begin(), _jobs.end(), [&](const Job &job) { return job.id == id; });
@@ -496,7 +522,7 @@ HttpResponse DesktopInbox::handle(const HttpRequest &r) {
         if (verified->state != "receiving" || verified->cancel)
             return HttpResponse::text(409, "job changed during verification");
         if (!valid)
-            return HttpResponse::text(400, "capture integrity failed");
+            return reject_capture(*verified, "Recording checksum mismatch. Start a new upload.");
         verified->state = "queued";
         save(*verified);
         return HttpResponse::json(view(*verified));
@@ -507,16 +533,6 @@ HttpResponse DesktopInbox::handle(const HttpRequest &r) {
                 j.state = "cancelled";
             save(j);
         }
-    } else if (suffix == "/retry") {
-        if (j.state != "failed" && j.state != "cancelled")
-            return HttpResponse::text(409, "not retryable");
-        if (admission_busy())
-            return HttpResponse::text(
-                423, "Spirula is busy. Finish or stop the current work, then return to Home and retry.");
-        j.state = "queued";
-        j.cancel = false;
-        j.error.clear();
-        save(j);
     } else if (suffix == "/ack") {
         if (j.state != "completed" && j.state != "delivered")
             return HttpResponse::text(409, "not complete");

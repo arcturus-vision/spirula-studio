@@ -91,10 +91,21 @@ with tempfile.TemporaryDirectory() as temp:
                     assert failure['error']['code'] == 'protocol_mismatch'
         assert not list(queue.glob('*/job.json')), 'version rejection created a job'
 
+        corrupt, _ = create('review')
+        corrupt_route = '/v1/jobs/' + corrupt
+        request(corrupt_route+'/capture?offset=0', 'PUT', b'x' * len(payload))
+        request(corrupt_route+'/cancel', 'POST')
+        rejected(corrupt_route+'/retry', 'POST')
+        assert request(corrupt_route)['state'] == 'failed'
+
         ident, value = create('review')
         route = '/v1/jobs/' + ident
         request(route+'/capture?offset=0','PUT',payload[:5])
+        request(route+'/cancel','POST')
         stop(); start()
+        resumed = request(route+'/retry','POST')
+        assert resumed['state'] == 'receiving' and resumed['uploadedBytes'] == 5
+        rejected(route+'/submit','POST')
         assert request(route)['uploadedBytes'] == 5
         rejected(route+'/capture?offset=0','PUT',payload)
         request(route+'/capture?offset=5','PUT',payload[5:])
