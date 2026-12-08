@@ -59,7 +59,6 @@ void GuiApp::draw_viewer() {
         if (avail > shot_w) ImGui::SetCursorPosX(ImGui::GetCursorPosX() + avail - shot_w);
         draw_viewer_screenshot_controls();
     }
-    draw_desktop_inbox_toggle();
     draw_desktop_send_controls();
     if (_mesh_preview_open) draw_mesh_result();
 

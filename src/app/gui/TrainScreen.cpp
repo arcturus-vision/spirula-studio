@@ -179,7 +179,6 @@ void GuiApp::draw_train() {
         ui::BeginCard("##trainrun", w);
         ui::CardTitle(msg::section_training);
         draw_train_controls();
-        draw_desktop_inbox_toggle();
         draw_desktop_send_controls();
         draw_metrics();
         ui::EndCard();
