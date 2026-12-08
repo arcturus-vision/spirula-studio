@@ -3,10 +3,12 @@
 #include "app/gui/GuiApp.h"
 #include "app/gui/Ui.h"
 #include "checkpoint/SplatPly.h"
+#include "i18n/TimeFormat.h"
 #include "i18n/catalog/Dataset.h"
 #include "i18n/catalog/DesktopWorker.h"
 #include <algorithm>
 #include <filesystem>
+#include <utility>
 
 namespace gui {
 namespace fs = std::filesystem;
@@ -63,7 +65,7 @@ void GuiApp::draw_desktop_home_uploads() {
     ImGui::Spacing();
 }
 
-void GuiApp::draw_desktop_inbox_toggle() {
+void GuiApp::draw_desktop_inbox_toggle(bool summary) {
     if (arcturus_logo())
         ImGui::SameLine();
     bool enabled = _desktop_accept_jobs;
@@ -80,6 +82,8 @@ void GuiApp::draw_desktop_inbox_toggle() {
         }
     }
     ui::help_on_hover(inbox_msg::inbox_help);
+    if (!summary)
+        return;
     ImGui::BeginChild("##desktop_connection_status", ImVec2(0, ImGui::GetTextLineHeightWithSpacing() * 5),
                       ImGuiChildFlags_None);
     if (_desktop_inbox.running()) {
@@ -115,8 +119,42 @@ std::filesystem::path GuiApp::desktop_saved_model() {
     }
 }
 
-void GuiApp::draw_desktop_send_controls() {
-    ImGui::BeginChild("##desktop_send_controls", ImVec2(0, ImGui::GetTextLineHeightWithSpacing() * 6),
+static const char *job_status(const DesktopInbox::Job &job) {
+    if (job.state == "processing" && !job.stage_detail.empty())
+        return job.stage_detail.c_str();
+    if (job.state == "queued" && job.mode == "review")
+        return inbox_msg::inbox_waiting_open.get();
+    namespace dmsg = spirula::i18n::msg::dataset;
+    static const std::pair<const char *, const spirula::i18n::Msg *> labels[] = {
+        {"extracting_frames", &dmsg::step_frames},
+        {"creating_masks", &dmsg::step_masks},
+        {"extracting_features", &dmsg::step_features},
+        {"matching_images", &dmsg::step_matching},
+        {"mapping_cameras", &dmsg::step_mapping},
+        {"finishing_reconstruction", &dmsg::step_finishing},
+        {"receiving", &inbox_msg::inbox_receiving},
+        {"validating", &inbox_msg::inbox_validating},
+        {"awaiting_review", &inbox_msg::inbox_awaiting_review},
+        {"reconstructing", &inbox_msg::inbox_reconstructing},
+        {"awaiting_training", &inbox_msg::inbox_awaiting_training},
+        {"awaiting_send", &inbox_msg::inbox_awaiting_send},
+        {"training", &inbox_msg::inbox_training},
+        {"exporting", &inbox_msg::inbox_exporting},
+        {"completed", &inbox_msg::inbox_completed},
+        {"delivered", &inbox_msg::inbox_delivered},
+        {"failed", &inbox_msg::inbox_failed},
+        {"cancelled", &inbox_msg::inbox_cancelled},
+    };
+    const auto &state = job.state == "processing" ? job.stage : job.state;
+    for (const auto &[name, label] : labels)
+        if (state == name)
+            return label->get();
+    return job.state == "processing" ? inbox_msg::inbox_reconstructing.get() : inbox_msg::inbox_queued.get();
+}
+
+void GuiApp::draw_desktop_send_controls(bool in_panel) {
+    if (!in_panel)
+        ImGui::BeginChild("##desktop_send_controls", ImVec2(0, ImGui::GetTextLineHeightWithSpacing() * 6),
                       ImGuiChildFlags_None);
     const auto model = desktop_saved_model();
     if (!_desktop_job && !model.empty()) {
@@ -151,6 +189,8 @@ void GuiApp::draw_desktop_send_controls() {
                 ImGui::EndDisabled();
                 ImGui::PopID();
             }
+            if (in_panel)
+                return;
             for (const auto &job : jobs) {
                 if (job.model_path != model.string() || job.recipient.empty())
                     continue;
@@ -162,6 +202,8 @@ void GuiApp::draw_desktop_send_controls() {
             }
         }
     }
+    if (in_panel)
+        return;
     if (!_desktop_error.empty())
         ui::TextWrappedRaw(_desktop_error.c_str());
     for (const auto &job : _desktop_inbox.jobs())
@@ -176,82 +218,80 @@ void GuiApp::draw_desktop_send_controls() {
     ImGui::EndChild();
 }
 
+static bool finished(const DesktopInbox::Job &job) {
+    return job.state == "delivered" || job.state == "failed" || job.state == "cancelled";
+}
+
 void GuiApp::draw_desktop_inbox() {
     if (!_show_desktop_inbox)
         return;
-    ImGui::SetNextWindowSize(ImVec2(540, 360), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize(ImVec2(px(570), px(310)), ImGuiCond_FirstUseEver);
     if (ImGui::Begin(ui::detail::label(inbox_msg::inbox_title), &_show_desktop_inbox)) {
-        draw_desktop_inbox_toggle();
-        ui::TextWrapped(inbox_msg::inbox_help);
-        ui::TextWrapped(inbox_msg::inbox_review);
-        draw_desktop_send_controls();
+        draw_desktop_inbox_toggle(false);
+        const auto frames = _desktop_inbox.frames();
+        const auto connection = frames.size() == 1 ? frames.front().name :
+            spirula::i18n::format(inbox_msg::inbox_connections, {std::to_string(frames.size())});
+        const float space = ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize(connection.c_str()).x;
+        if (space > ImGui::GetItemRectSize().x + ImGui::GetStyle().ItemSpacing.x)
+            ImGui::SameLine(ImGui::GetCursorPosX() + space);
+        ui::TextDisabledRaw(connection);
+        ImGui::Separator();
+        if (!_desktop_error.empty())
+            ui::TextWrappedRaw(_desktop_error.c_str());
+
         const auto jobs = _desktop_inbox.jobs();
-        ui::TextWrapped(_desktop_inbox.home_required() ? inbox_msg::inbox_home_required
-                        : _desktop_inbox.busy()        ? inbox_msg::inbox_busy
-                                                       : inbox_msg::inbox_idle);
-        if (_screen != Screen::Home && ui::Button(inbox_msg::inbox_go_home))
+        const auto history = std::count_if(jobs.begin(), jobs.end(), finished);
+        if (static_cast<size_t>(history) == jobs.size() || _desktop_inbox.home_required()) {
+            ui::TextWrapped(!_desktop_inbox.accepting() ? inbox_msg::inbox_disabled :
+                            _desktop_inbox.home_required() ? inbox_msg::inbox_home_required :
+                            _desktop_inbox.busy() ? inbox_msg::inbox_busy : inbox_msg::inbox_ready);
+        }
+        if (_desktop_inbox.home_required() && ui::Button(inbox_msg::inbox_go_home))
             request_go_home();
-        if (jobs.empty())
-            ui::Text(inbox_msg::inbox_empty);
-        for (const auto &job : jobs) {
-            const auto state = job.state == "processing" ? job.stage : job.state;
-            const spirula::i18n::Msg *label =
-                job.state == "processing" ? &inbox_msg::inbox_reconstructing : &inbox_msg::inbox_queued;
-            namespace dmsg = spirula::i18n::msg::dataset;
-            if (state == "extracting_frames")
-                label = &dmsg::step_frames;
-            if (state == "creating_masks")
-                label = &dmsg::step_masks;
-            if (state == "extracting_features")
-                label = &dmsg::step_features;
-            if (state == "matching_images")
-                label = &dmsg::step_matching;
-            if (state == "mapping_cameras")
-                label = &dmsg::step_mapping;
-            if (state == "finishing_reconstruction")
-                label = &dmsg::step_finishing;
-            if (state == "receiving")
-                label = &inbox_msg::inbox_receiving;
-            if (state == "queued")
-                label = job.mode == "review" ? &inbox_msg::inbox_waiting_open : &inbox_msg::inbox_queued;
-            if (state == "validating")
-                label = &inbox_msg::inbox_validating;
-            if (state == "awaiting_review")
-                label = &inbox_msg::inbox_awaiting_review;
-            if (state == "reconstructing")
-                label = &inbox_msg::inbox_reconstructing;
-            if (state == "awaiting_training")
-                label = &inbox_msg::inbox_awaiting_training;
-            if (state == "awaiting_send")
-                label = &inbox_msg::inbox_awaiting_send;
-            if (state == "training")
-                label = &inbox_msg::inbox_training;
-            if (state == "exporting")
-                label = &inbox_msg::inbox_exporting;
-            if (state == "completed")
-                label = &inbox_msg::inbox_completed;
-            if (state == "delivered")
-                label = &inbox_msg::inbox_delivered;
-            if (state == "failed")
-                label = &inbox_msg::inbox_failed;
-            if (state == "cancelled")
-                label = &inbox_msg::inbox_cancelled;
-            ui::Text(
-                inbox_msg::inbox_job,
-                {job.title, job.state == "processing" && !job.stage_detail.empty() ? job.stage_detail : label->get()});
+        for (auto it = jobs.rbegin(); it != jobs.rend(); ++it) {
+            const auto &job = *it;
+            if (finished(job))
+                continue;
+            ImGui::PushID(job.id.c_str());
+            ImGui::Spacing();
+            ui::PushBold();
+            ui::TextWrappedRaw(job.title.empty() ? inbox_msg::inbox_untitled.get() : job.title.c_str());
+            ImGui::PopFont();
+            ui::TextDisabled(job.mode == "delivery" ? inbox_msg::inbox_delivery :
+                             job.mode == "review" ? inbox_msg::inbox_manual : inbox_msg::inbox_automatic);
+            ui::TextWrappedRaw(job_status(job));
+            if (job.state == "processing" && job.progress >= 0 && std::isfinite(job.progress))
+                ui::ProgressBarRaw(static_cast<float>(std::clamp(job.progress, 0.0, 1.0)), ImVec2(-1, 0), nullptr);
+            if (job.state == "processing" && job.stage == "training" && job.eta >= 0 && std::isfinite(job.eta))
+                ui::TextDisabled(inbox_msg::inbox_eta, {spirula::i18n::format_duration_coarse(job.eta)});
             if (job.state == "queued") {
-                ImGui::PushID(job.id.c_str());
                 if (job.mode == "review") {
-                    const bool blocked = !desktop_ready();
-                    ImGui::BeginDisabled(blocked);
+                    ImGui::BeginDisabled(!desktop_ready());
                     if (ui::Button(inbox_msg::inbox_open))
                         open_desktop_upload(job.id);
                     ImGui::EndDisabled();
-                    ui::help_on_hover(inbox_msg::inbox_open_help);
+                    ImGui::SameLine();
                 }
                 if (ui::Button(inbox_msg::inbox_cancel_queued))
                     _desktop_inbox.fail(job.id, "Cancelled on desktop", true);
-                ImGui::PopID();
+            }
+            if (job.state == "awaiting_send" && ui::Button(inbox_msg::inbox_send))
+                _desktop_inbox.complete(job.id, job.model_path);
+            ImGui::PopID();
+        }
+        draw_desktop_send_controls(true);
+        if (history) {
+            ImGui::Spacing();
+            ImGui::Separator();
+            if (ui::TreeNode(inbox_msg::inbox_recent, {std::to_string(history)})) {
+                for (auto it = jobs.rbegin(); it != jobs.rend(); ++it) {
+                    if (!finished(*it))
+                        continue;
+                    ui::TextWrapped(inbox_msg::inbox_job, {it->title, job_status(*it)});
+                    if (it->state == "failed" && !it->error.empty())
+                        ui::TextDisabledRaw(it->error);
+                }
+                ImGui::TreePop();
             }
         }
     }

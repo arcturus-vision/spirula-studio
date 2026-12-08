@@ -457,10 +457,10 @@ private:
     void draw_menu_bar();
     void pump_desktop_inbox();
     void draw_desktop_inbox();
-    void draw_desktop_inbox_toggle();
+    void draw_desktop_inbox_toggle(bool summary = true);
     void draw_desktop_home_uploads();
     void open_desktop_upload(const std::string &id);
-    void draw_desktop_send_controls();
+    void draw_desktop_send_controls(bool in_panel = false);
     bool desktop_ready() const;
     std::filesystem::path desktop_saved_model();
     DesktopInbox _desktop_inbox;
