@@ -6,10 +6,13 @@
 namespace spirula {
 std::string paused_sha256_file(const std::string &path) {
     const auto hash = sha256_file(path);
-    const auto root = std::filesystem::path(path).parent_path().parent_path();
-    if (std::filesystem::path(path).filename() == "capture.mp4" && std::filesystem::exists(root / "pause-hash")) {
-        std::ofstream(root / "hashing").put('1');
-        while (std::filesystem::exists(root / "pause-hash"))
+    const std::filesystem::path file(path);
+    const auto root = file.parent_path().parent_path();
+    const bool capture = file.filename() == "capture.mp4";
+    const auto pause = root / (capture ? "pause-hash" : "pause-export");
+    if ((capture || file.filename() == "result.zip") && std::filesystem::exists(pause)) {
+        std::ofstream(root / (capture ? "hashing" : "exporting")).put('1');
+        while (std::filesystem::exists(pause))
             std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
     return hash;

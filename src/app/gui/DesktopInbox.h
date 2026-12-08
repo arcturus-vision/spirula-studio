@@ -3,6 +3,7 @@
 #include "app/webviewer/HttpServer.h"
 #include <atomic>
 #include <chrono>
+#include "dense/WorkerPool.h"
 #include <filesystem>
 #include <mutex>
 #include <optional>
@@ -63,7 +64,8 @@ class DesktopInbox {
     std::vector<Frame> _frames;
     HttpServer _server;
     std::atomic<bool> _running{false}, _accepting{false}, _busy{false}, _home_required{false};
-    std::thread _discovery, _export;
+    std::thread _discovery;
+    std::optional<spirula::dense::WorkerPool> _exports;
     intptr_t _udp = -1;
 };
 } // namespace gui

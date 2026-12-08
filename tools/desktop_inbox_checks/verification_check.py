@@ -76,8 +76,34 @@ with tempfile.TemporaryDirectory() as temp:
             state = json.loads(request("GET", f"jobs/{job}")[1])["state"]
             assert state == ("cancelled" if cancel else "queued"), state
             request("POST", f"jobs/{job}/cancel")
+        # Hold a standalone export open while a reviewed recording is sent.
+        def deliveries():
+            return json.loads(request("POST", "frames", {"id": "f" * 32})[1])["deliveries"]
+        wait(deliveries)
+        delivery = deliveries()[0]["id"]
+        assert request("POST", f"jobs/{delivery}/ack")[0] == 200
+        (model / "splat.xrSceneTransform.json").write_text("{}")
+        job = "a" * 32
+        assert request("POST", f"jobs/{job}/retry")[0] == 200
+        (root / ("open-" + job)).touch()
+        (root / "finish").touch()
+        def job_state():
+            return json.loads(request("GET", f"jobs/{job}")[1])["state"]
+        wait(lambda: job_state() == "awaiting_send")
+        (root / "pause-export").touch()
+        (root / "send-local").touch()
+        wait(lambda: (root / "exporting").exists())
+        (root / "send").touch()
+        wait(lambda: job_state() == "processing")
+        (root / "not-home").touch()
+        wait(lambda: json.loads(request("GET", "worker")[1])["homeRequired"])
+        (root / "pause-export").unlink()
+        wait(lambda: job_state() == "completed")
+        assert request("GET", f"jobs/{job}/result")[0] == 200
+        print("PASS: GUI remains responsive while a second result is prepared")
         print("PASS: delivery insertion during hashing; cancelled job is never queued")
     finally:
+        (root / "pause-export").unlink(missing_ok=True)
         (root / "pause-hash").unlink(missing_ok=True)
         (root / "stop").touch()
         proc.wait(timeout=10)

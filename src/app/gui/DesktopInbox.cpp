@@ -214,13 +214,9 @@ void DesktopInbox::start(const fs::path &root, int port, int discovery_port) {
                                      "Close the other copy, then try again.");
         _running = _accepting = true;
         _discovery = std::thread([this, port, discovery_port] { discover(port, discovery_port); });
+        _exports.emplace(1);
     } catch (...) {
-        _running = _accepting = false;
-        if (_udp != -1) {
-            close_socket((Socket)_udp);
-            _udp = -1;
-        }
-        _server.stop();
+        stop();
         throw;
     }
 }
@@ -233,8 +229,7 @@ void DesktopInbox::stop() {
         close_socket((Socket)_udp);
         _udp = -1;
     }
-    if (_export.joinable())
-        _export.join();
+    _exports.reset();
 }
 void DesktopInbox::discover(int port, int) {
     const auto fd = (Socket)_udp;
@@ -628,29 +623,17 @@ void DesktopInbox::ready_to_send(const std::string &id, const fs::path &model) {
 }
 
 void DesktopInbox::complete(const std::string &id, const fs::path &model) {
-    if (_export.joinable())
-        _export.join();
-    std::string stem;
-    bool delivery = false;
-    {
-        std::lock_guard lock(_mutex);
-        for (auto &job : _jobs)
-            if (job.id == id) {
-                if (job.cancel || terminal(job.state))
-                    return;
-                job.state = "processing";
-                stem = bundle_stem(job.title);
-                delivery = job.mode == "delivery";
-                job.stage = "exporting";
-                job.stage_detail.clear();
-                job.model_path = model.string();
-                job.progress = job.eta = -1;
-                save(job);
-            }
-    }
-    if (stem.empty())
+    std::lock_guard lock(_mutex);
+    auto at = std::find_if(_jobs.begin(), _jobs.end(), [&](const Job &j) { return j.id == id; });
+    if (!_exports || at == _jobs.end() || at->cancel || terminal(at->state) || at->stage == "exporting")
         return;
-    _export = std::thread([this, id, model, delivery, stem] {
+    at->state = "processing";
+    at->stage = "exporting";
+    at->stage_detail.clear();
+    at->model_path = model.string();
+    at->progress = at->eta = -1;
+    save(*at);
+    _exports->submit([this, id, model, delivery = at->mode == "delivery", stem = bundle_stem(at->title)] {
         try {
             const fs::path ply = fs::is_directory(model) ? model / "splat.ply" : model;
             const fs::path sidecar = ply.parent_path() / (ply.stem().string() + ".xrSceneTransform.json");
