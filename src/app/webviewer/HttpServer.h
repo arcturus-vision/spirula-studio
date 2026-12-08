@@ -41,6 +41,7 @@ struct HttpResponse {
     std::string content_type = "text/plain";
     std::vector<uint8_t> body;
     std::filesystem::path file;
+    std::function<void(uint64_t, bool)> file_progress; // Absolute offset and whether the response is active.
 
     static HttpResponse text(int status, const std::string& s,
                              const std::string& type = "text/plain") {

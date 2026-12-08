@@ -303,12 +303,21 @@ void serve_request(socket_t client, const std::string &head, const std::map<std:
     if (send_all(client, hdr, (size_t)n)) {
         if (file.is_open()) {
             char chunk[65536];
+            uint64_t offset = static_cast<uint64_t>(file.tellg());
+            uint64_t reported = offset;
+            if (resp.file_progress) resp.file_progress(offset, true);
             while (running && file && bytes) {
                 file.read(chunk, std::min<uint64_t>(sizeof chunk, bytes));
                 bytes -= file.gcount();
-                if (file.gcount() > 0 && !send_all(client, chunk, (size_t)file.gcount()))
+                if (file.gcount() <= 0 || !send_all(client, chunk, (size_t)file.gcount()))
                     break;
+                offset += file.gcount();
+                if (resp.file_progress && offset - reported >= 1024 * 1024) {
+                    resp.file_progress(offset, true);
+                    reported = offset;
+                }
             }
+            if (resp.file_progress) resp.file_progress(offset, false);
         } else if (!resp.body.empty())
             send_all(client, resp.body.data(), resp.body.size());
     }

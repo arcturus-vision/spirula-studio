@@ -113,7 +113,9 @@ std::filesystem::path GuiApp::desktop_saved_model() {
     if (!session || _runner.phase() != TrainRunner::Phase::Done || !_runner.saved_on_stop())
         return {};
     try {
-        return spirula::find_splat_ply(session->out_dir.string()).first;
+        if (_desktop_training_model.empty())
+            _desktop_training_model = spirula::find_splat_ply(session->out_dir.string()).first;
+        return _desktop_training_model;
     } catch (const std::exception &) {
         return {};
     }
@@ -152,32 +154,74 @@ static const char *job_status(const DesktopInbox::Job &job) {
     return job.state == "processing" ? inbox_msg::inbox_reconstructing.get() : inbox_msg::inbox_queued.get();
 }
 
+static void draw_job_progress(const DesktopInbox::Job &job) {
+    if (job.state == "processing" && job.stage == "exporting") {
+        ui::TextWrapped(job.progress < 1.0 / 3.0 ? inbox_msg::inbox_check_splat :
+                        job.progress < 2.0 / 3.0 ? inbox_msg::inbox_pack_splat : inbox_msg::inbox_check_bundle);
+        ui::ProgressBarRaw(-static_cast<float>(ImGui::GetTime()), ImVec2(-1, 0), "");
+    } else if (job.state == "completed" && job.sent_bytes && job.result_bytes) {
+        const auto sent = std::min(*job.sent_bytes, job.result_bytes);
+        ui::TextWrapped(sent == job.result_bytes ? inbox_msg::inbox_confirming :
+                        job.transferring ? inbox_msg::inbox_transferring : inbox_msg::inbox_completed);
+        ui::ProgressBarRaw(static_cast<float>(double(sent) / job.result_bytes), ImVec2(-1, 0), nullptr);
+    } else {
+        ui::TextWrappedRaw(job_status(job));
+        if (job.state == "processing" && job.progress >= 0 && std::isfinite(job.progress))
+            ui::ProgressBarRaw(static_cast<float>(std::clamp(job.progress, 0.0, 1.0)), ImVec2(-1, 0), nullptr);
+        if (job.state == "processing" && job.stage == "training" && job.eta >= 0 && std::isfinite(job.eta))
+            ui::TextDisabled(inbox_msg::inbox_eta, {spirula::i18n::format_duration_coarse(job.eta)});
+        if (job.state == "failed" && !job.error.empty())
+            ui::TextWrappedRaw(job.error.c_str());
+    }
+}
+
+static void draw_review_send(DesktopInbox &inbox, const DesktopInbox::Job &job, bool allow_send) {
+    if (allow_send && job.mode == "review" && job.state == "awaiting_send") {
+        if (ui::Button(inbox_msg::inbox_send))
+            inbox.complete(job.id, job.model_path);
+        ui::help_on_hover(inbox_msg::inbox_send_help);
+    }
+}
+
 void GuiApp::draw_desktop_send_controls(bool in_panel) {
-    if (!in_panel)
-        ImGui::BeginChild("##desktop_send_controls", ImVec2(0, ImGui::GetTextLineHeightWithSpacing() * 6),
-                      ImGuiChildFlags_None);
+    if (_desktop_job || !_desktop_inbox.running() || (_screen != Screen::Viewer && _screen != Screen::Train))
+        return;
     const auto model = desktop_saved_model();
-    if (!_desktop_job && !model.empty()) {
-        const auto jobs = _desktop_inbox.jobs();
-        const bool pending = std::any_of(jobs.begin(), jobs.end(), [&](const DesktopInbox::Job &job) {
-            return job.model_path == model.string() && job.state == "awaiting_send";
-        });
-        if (_desktop_inbox.accepting() && !pending) {
-            ui::Text(inbox_msg::inbox_saved_splat, {model.filename().string()});
-            const bool unsaved = _screen == Screen::Viewer && _compare.edit_dirty();
-            if (unsaved)
-                ui::TextWrapped(inbox_msg::inbox_save_first);
-            const auto frames = _desktop_inbox.frames();
-            if (frames.empty())
-                ui::TextWrapped(inbox_msg::inbox_connect_frame);
-            for (const auto &frame : frames) {
-                ImGui::PushID(frame.id.c_str());
-                ui::TextRaw(frame.name.c_str());
-                const bool sending = std::any_of(jobs.begin(), jobs.end(), [&](const DesktopInbox::Job &job) {
-                    return job.recipient == frame.id && job.model_path == model.string() &&
-                           (job.state == "processing" || job.state == "completed");
-                });
-                ImGui::BeginDisabled(sending || unsaved);
+    if (model.empty())
+        return;
+    const auto jobs = _desktop_inbox.jobs();
+    const bool allow_send = !DesktopInbox::automatic_in_progress(jobs);
+    const auto path = model.string();
+    const auto matches = [&](const DesktopInbox::Job &job) { return job.model_path == path; };
+    const auto source = std::find_if(jobs.rbegin(), jobs.rend(), [&](const DesktopInbox::Job &job) {
+        return matches(job) && job.mode != "delivery";
+    });
+    const bool job_delivery = source != jobs.rend() &&
+        (source->delivery_pending() || (source->mode == "automatic" && _screen == Screen::Train) ||
+         (source->mode == "review" && source->state == "awaiting_send"));
+    if (!in_panel)
+        ImGui::BeginChild("##desktop_send_controls", ImVec2(0, ImGui::GetTextLineHeightWithSpacing() * 6));
+    if (job_delivery) {
+        if (!in_panel) {
+            draw_job_progress(*source);
+            draw_review_send(_desktop_inbox, *source, allow_send);
+        }
+    } else if (allow_send && _desktop_inbox.accepting()) {
+        ui::Text(inbox_msg::inbox_saved_splat, {model.filename().string()});
+        const bool unsaved = _screen == Screen::Viewer && _compare.edit_dirty();
+        if (unsaved)
+            ui::TextWrapped(inbox_msg::inbox_save_first);
+        const auto frames = _desktop_inbox.frames();
+        if (frames.empty())
+            ui::TextWrapped(inbox_msg::inbox_connect_frame);
+        for (const auto &frame : frames) {
+            ImGui::PushID(frame.id.c_str());
+            ui::TextRaw(frame.name.c_str());
+            const bool pending = std::any_of(jobs.begin(), jobs.end(), [&](const DesktopInbox::Job &job) {
+                return matches(job) && job.recipient == frame.id && job.delivery_pending();
+            });
+            if (!pending) {
+                ImGui::BeginDisabled(unsaved);
                 if (ui::Button(inbox_msg::inbox_send)) {
                     try {
                         _desktop_inbox.send(frame.id, model.stem().string(), model);
@@ -187,35 +231,18 @@ void GuiApp::draw_desktop_send_controls(bool in_panel) {
                     }
                 }
                 ImGui::EndDisabled();
-                ImGui::PopID();
             }
-            if (in_panel)
-                return;
-            for (const auto &job : jobs) {
-                if (job.model_path != model.string() || job.recipient.empty())
-                    continue;
-                const auto &status = job.state == "delivered"   ? inbox_msg::inbox_delivered
-                                     : job.state == "completed" ? inbox_msg::inbox_completed
-                                     : job.state == "failed"    ? inbox_msg::inbox_failed
-                                                                : inbox_msg::inbox_exporting;
-                ui::Text(inbox_msg::inbox_job, {job.title, status.get()});
-            }
-        }
-    }
-    if (in_panel)
-        return;
-    if (!_desktop_error.empty())
-        ui::TextWrappedRaw(_desktop_error.c_str());
-    for (const auto &job : _desktop_inbox.jobs())
-        if (job.state == "awaiting_send") {
-            ImGui::PushID(job.id.c_str());
-            ui::Text(inbox_msg::inbox_job, {job.title, inbox_msg::inbox_awaiting_send.get()});
-            if (ui::Button(inbox_msg::inbox_send))
-                _desktop_inbox.complete(job.id, job.model_path);
-            ui::help_on_hover(inbox_msg::inbox_send_help);
             ImGui::PopID();
         }
-    ImGui::EndChild();
+        const auto latest = std::find_if(jobs.rbegin(), jobs.rend(), matches);
+        if (latest != jobs.rend() && (!in_panel || latest->state == "delivered" || latest->state == "failed"))
+            draw_job_progress(*latest);
+    }
+    if (!in_panel) {
+        if (!_desktop_error.empty())
+            ui::TextWrappedRaw(_desktop_error.c_str());
+        ImGui::EndChild();
+    }
 }
 
 static bool finished(const DesktopInbox::Job &job) {
@@ -240,6 +267,7 @@ void GuiApp::draw_desktop_inbox() {
             ui::TextWrappedRaw(_desktop_error.c_str());
 
         const auto jobs = _desktop_inbox.jobs();
+        const bool allow_send = !_desktop_job && !DesktopInbox::automatic_in_progress(jobs);
         const auto history = std::count_if(jobs.begin(), jobs.end(), finished);
         if (static_cast<size_t>(history) == jobs.size() || _desktop_inbox.home_required()) {
             ui::TextWrapped(!_desktop_inbox.accepting() ? inbox_msg::inbox_disabled :
@@ -259,11 +287,7 @@ void GuiApp::draw_desktop_inbox() {
             ImGui::PopFont();
             ui::TextDisabled(job.mode == "delivery" ? inbox_msg::inbox_delivery :
                              job.mode == "review" ? inbox_msg::inbox_manual : inbox_msg::inbox_automatic);
-            ui::TextWrappedRaw(job_status(job));
-            if (job.state == "processing" && job.progress >= 0 && std::isfinite(job.progress))
-                ui::ProgressBarRaw(static_cast<float>(std::clamp(job.progress, 0.0, 1.0)), ImVec2(-1, 0), nullptr);
-            if (job.state == "processing" && job.stage == "training" && job.eta >= 0 && std::isfinite(job.eta))
-                ui::TextDisabled(inbox_msg::inbox_eta, {spirula::i18n::format_duration_coarse(job.eta)});
+            draw_job_progress(job);
             if (job.state == "queued") {
                 if (job.mode == "review") {
                     ImGui::BeginDisabled(!desktop_ready());
@@ -275,8 +299,7 @@ void GuiApp::draw_desktop_inbox() {
                 if (ui::Button(inbox_msg::inbox_cancel_queued))
                     _desktop_inbox.fail(job.id, "Cancelled on desktop", true);
             }
-            if (job.state == "awaiting_send" && ui::Button(inbox_msg::inbox_send))
-                _desktop_inbox.complete(job.id, job.model_path);
+            draw_review_send(_desktop_inbox, job, allow_send);
             ImGui::PopID();
         }
         draw_desktop_send_controls(true);

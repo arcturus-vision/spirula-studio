@@ -466,6 +466,7 @@ private:
     DesktopInbox _desktop_inbox;
     std::optional<DesktopInbox::Job> _desktop_job;
     std::string _desktop_phase, _desktop_dataset, _desktop_error;
+    std::filesystem::path _desktop_training_model;
     int _desktop_steps = 0;
     bool _show_desktop_inbox = false;
     bool _desktop_accept_jobs = false;

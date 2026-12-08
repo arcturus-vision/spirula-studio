@@ -342,10 +342,14 @@ void DesktopInbox::fail(const std::string &id, const std::string &reason, bool c
             return;
         }
 }
+bool DesktopInbox::automatic_in_progress(const std::vector<Job> &jobs) {
+    return std::any_of(jobs.begin(), jobs.end(), [](const Job &job) {
+        return job.mode == "automatic" && job.in_progress();
+    });
+}
 bool DesktopInbox::admission_busy() const {
     return _busy || _home_required || std::any_of(_jobs.begin(), _jobs.end(), [](const Job &job) {
-               return job.mode != "delivery" &&
-                      (job.state == "receiving" || job.state == "queued" || job.state == "processing");
+               return job.mode != "delivery" && job.in_progress();
            });
 }
 
@@ -484,6 +488,15 @@ HttpResponse DesktopInbox::handle(const HttpRequest &r) {
         HttpResponse response;
         response.content_type = "application/zip";
         response.file = dir / "result.zip";
+        response.file_progress = [this, id](uint64_t offset, bool active) {
+            std::lock_guard lock(_mutex);
+            for (auto &job : _jobs)
+                if (job.id == id) {
+                    job.sent_bytes = offset;
+                    job.transferring = active;
+                    break;
+                }
+        };
         return response;
     }
     if (r.method == "PUT" && suffix == "/capture" && j.state == "receiving") {
@@ -584,9 +597,8 @@ void DesktopInbox::send(const std::string &frame, const std::string &title, cons
                 return f.id == frame && std::chrono::steady_clock::now() - f.seen <= std::chrono::seconds(60);
             }))
             throw std::runtime_error("Frame is not connected");
-        if (std::any_of(_jobs.begin(), _jobs.end(),
-                        [](const Job &j) { return j.state == "processing" && j.stage == "exporting"; }))
-            throw std::runtime_error("A result is already being prepared for Frame");
+        if (automatic_in_progress(_jobs))
+            throw std::runtime_error("Automatic processing sends its result to Frame");
         for (const auto &existing : _jobs)
             if (existing.recipient == frame && existing.model_path == model.string() && existing.state != "failed" &&
                 existing.state != "cancelled" && existing.state != "delivered")
@@ -667,6 +679,7 @@ void DesktopInbox::complete(const std::string &id, const fs::path &model) {
             manifest.end().end();
             const auto body = manifest.str();
             const auto part = directory(id) / "result.partial", output = directory(id) / "result.zip";
+            update(id, "exporting", 1.0 / 3.0);
             mz_zip_archive archive{};
             if (!mz_zip_writer_init_file(&archive, part.string().c_str(), 0))
                 throw std::runtime_error("bundle_open_failed");
@@ -678,6 +691,7 @@ void DesktopInbox::complete(const std::string &id, const fs::path &model) {
             if (!ok)
                 throw std::runtime_error("bundle_write_failed");
             spirula::replace_file(part, output);
+            update(id, "exporting", 2.0 / 3.0);
             const auto hash = spirula::sha256_file(output.string());
             const auto bytes = fs::file_size(output);
             std::lock_guard lock(_mutex);

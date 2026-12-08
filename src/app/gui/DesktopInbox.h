@@ -20,14 +20,18 @@ class DesktopInbox {
         std::string id, title, hash, state = "receiving", stage, error, stage_detail;
         std::string mode = "automatic", result_hash, model_path, recipient;
         uint64_t bytes = 0, result_bytes = 0, queue_order = 0;
+        std::optional<uint64_t> sent_bytes;
         int iterations = 30000, max_frames = 500;
         double fps = 2, progress = -1, eta = -1;
-        bool cancel = false;
+        bool cancel = false, transferring = false;
+        bool in_progress() const { return state == "receiving" || state == "queued" || state == "processing"; }
+        bool delivery_pending() const { return state == "processing" || state == "completed"; }
     };
     struct Frame {
         std::string id, name;
         std::chrono::steady_clock::time_point seen;
     };
+    static bool automatic_in_progress(const std::vector<Job> &jobs);
     std::vector<Frame> frames() const;
     void send(const std::string &frame, const std::string &title, const std::filesystem::path &model);
     ~DesktopInbox();
