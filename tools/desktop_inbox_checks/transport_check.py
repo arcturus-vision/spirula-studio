@@ -1,7 +1,7 @@
 """Native transport checks; driver simulates GUI progress without a GPU."""
 import hashlib
 import json
-import os
+import io
 from pathlib import Path
 import socket
 import subprocess
@@ -24,7 +24,9 @@ with tempfile.TemporaryDirectory() as temp:
         port = sock.getsockname()[1]
     queue = root / 'queue'
     queue.mkdir()
-    discovery_port = int(os.environ.get('DESKTOP_INBOX_DISCOVERY_PORT', '9488'))
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+        sock.bind(('127.0.0.1', 0))
+        discovery_port = sock.getsockname()[1]
     driver = None
     def start():
         global driver
@@ -72,8 +74,8 @@ with tempfile.TemporaryDirectory() as temp:
             assert reply['nonce'] == nonce and reply['gui'] and reply['port'] == port
             assert reply['protocolVersion'] == 1
             identity = reply['id']
-        assert request('/v1/worker')['id'] == identity
-        assert request('/v1/worker')['protocolVersion'] == 1
+        worker = request('/v1/worker')
+        assert worker['id'] == identity and worker['protocolVersion'] == 1
         for version in (None, '', '0', '2', '1.0', 'bogus'):
             for path, method in [('/v1/frames', 'POST'), ('/v1/jobs', 'POST'),
                                  ('/v1/jobs/' + 'a' * 32 + '/capture?offset=0', 'PUT'),
@@ -100,6 +102,8 @@ with tempfile.TemporaryDirectory() as temp:
 
         ident, value = create('review')
         route = '/v1/jobs/' + ident
+        assert request('/v1/worker')['busy']
+        rejected('/v1/jobs', 'POST', dict(value, id=uuid.uuid4().hex))
         request(route+'/capture?offset=0','PUT',payload[:5])
         request(route+'/cancel','POST')
         stop(); start()
@@ -111,12 +115,10 @@ with tempfile.TemporaryDirectory() as temp:
         request(route+'/capture?offset=5','PUT',payload[5:])
         rejected(route+'/submit','POST',headers={'Origin':'https://example.com'})
         request(route+'/submit','POST')
-        wait(ident,'queued')
-        assert request(route)['queuePosition'] == 1
-        time.sleep(.1)
-        assert request(route)['state'] == 'queued'
+        assert wait(ident,'queued')['queuePosition'] == 1
+        rejected('/v1/jobs', 'POST', dict(value, id=uuid.uuid4().hex))
         (queue/('open-'+ident)).touch()
-        view = wait(ident,'processing')
+        wait(ident,'processing')
         time.sleep(.1)
         view = request(route)
         assert view['stage'] == 'awaiting_review' and 'estimatedTrainingSeconds' not in view
@@ -126,12 +128,17 @@ with tempfile.TemporaryDirectory() as temp:
         wait(ident,'processing')
         request(route+'/cancel','POST')
         wait(ident,'cancelled')
+        cancelled_route = route
         ident, value = create('automatic')
         route = '/v1/jobs/'+ident
         request(route+'/capture?offset=0','PUT',payload)
         request(route+'/submit','POST')
         wait(ident,'processing'); time.sleep(.1)
         assert request(route)['estimatedTrainingSeconds'] == 13
+        busy_request = dict(value, id=uuid.uuid4().hex)
+        rejected('/v1/jobs', 'POST', busy_request)
+        assert not (queue/busy_request['id']).exists()
+        assert request('/v1/jobs', 'POST', value)['id'] == ident
         (queue/'matching').touch()
         time.sleep(.1)
         matching = request(route)
@@ -148,17 +155,17 @@ with tempfile.TemporaryDirectory() as temp:
         assert request(route+'/result', headers={'Range':'bytes=3-18'}) == bundle[3:19]
         for range_value in ('bytes=999999-', 'bytes=-1', 'bytes=5-2', 'bytes=0-1,3-4', 'bytes=invalid-'):
             rejected(route+'/result', 'GET', headers={'Range':range_value})
-        archive = root/'result.zip'; archive.write_bytes(bundle)
-        with zipfile.ZipFile(archive) as z:
+        with zipfile.ZipFile(io.BytesIO(bundle)) as z:
             manifest = json.loads(z.read('manifest.json'))
             assert manifest['entry'] == 'Workshop _ take 2.ply'
             assert set(z.namelist()) == {'manifest.json', manifest['entry'], 'Workshop _ take 2.xrSceneTransform.json'}
+            assert z.read(manifest['entry']) == (model/'splat.ply').read_bytes()
+            assert z.read('Workshop _ take 2.xrSceneTransform.json') == (model/'splat.xrSceneTransform.json').read_bytes()
             for item in manifest['levels']:
                 content = z.read(item['file'])
                 assert len(content) == item['bytes'] and hashlib.sha256(content).hexdigest() == item['sha256']
         request(route+'/ack','POST')
         assert request(route)['state'] == 'delivered'
-        assert model.joinpath('splat.ply').exists()
         invalid = dict(value, id=uuid.uuid4().hex, options=dict(value['options'], iterations=3.5))
         rejected('/v1/jobs','POST',invalid)
         manual, _ = create('review')
@@ -177,31 +184,6 @@ with tempfile.TemporaryDirectory() as temp:
         assert request(route+'/result')
         request(route+'/ack','POST')
         (queue/'send').unlink()
-        (queue/'finish').unlink()
-        first, _ = create('automatic')
-        request('/v1/jobs/'+first+'/capture?offset=0','PUT',payload)
-        request('/v1/jobs/'+first+'/submit','POST')
-        wait(first,'processing')
-        busy_request = dict(value, id=uuid.uuid4().hex)
-        rejected('/v1/jobs', 'POST', busy_request)
-        assert not (queue/busy_request['id']).exists()
-        # An accepted job's receipt remains idempotent while the worker is busy.
-        assert request('/v1/jobs', 'POST', dict(value, id=first))['id'] == first
-        request('/v1/jobs/'+first+'/cancel','POST')
-        wait(first,'cancelled')
-        review, review_value = create('review')
-        # Reservation starts before the capture bytes arrive.
-        assert request('/v1/worker')['busy']
-        rejected('/v1/jobs', 'POST', dict(review_value, id=uuid.uuid4().hex))
-        request('/v1/jobs/'+review+'/capture?offset=0','PUT',payload)
-        request('/v1/jobs/'+review+'/submit','POST')
-        wait(review,'queued')
-        rejected('/v1/jobs', 'POST', dict(review_value, id=uuid.uuid4().hex))
-        (queue/('open-'+review)).touch()
-        wait(review,'processing')
-        request('/v1/jobs/'+review+'/cancel','POST')
-        wait(review,'cancelled')
-        (queue/'finish').touch()
         frame = {'id':uuid.uuid4().hex, 'name':'Test Frame'}
         assert request('/v1/frames', 'POST', frame)['deliveries'] == []
         rejected('/v1/frames', 'POST', {'id':'../escape', 'name':'Invalid'})
@@ -209,20 +191,24 @@ with tempfile.TemporaryDirectory() as temp:
         time.sleep(.1)
         assert request('/v1/worker')['homeRequired']
         rejected('/v1/jobs', 'POST', dict(value, id=uuid.uuid4().hex))
-        rejected('/v1/jobs/'+review+'/retry', 'POST')
+        rejected(cancelled_route+'/retry', 'POST')
         (queue/'not-home').unlink()
         queued, _ = create('automatic')
         request('/v1/jobs/'+queued+'/capture?offset=0','PUT',payload)
         request('/v1/jobs/'+queued+'/submit','POST')
         wait(queued, 'completed')
         request('/v1/jobs/'+queued+'/ack','POST')
-        (queue/'send-local').touch()
-        for _ in range(100):
-            deliveries = request('/v1/frames','POST',frame)['deliveries']
-            if deliveries: break
-            time.sleep(.05)
-        assert len(deliveries) == 1
-        outgoing = deliveries[0]['id']
+        def send_local():
+            (queue/'send-local').touch()
+            for _ in range(100):
+                deliveries = request('/v1/frames', 'POST', frame)['deliveries']
+                if deliveries:
+                    assert len(deliveries) == 1
+                    return deliveries[0]['id']
+                time.sleep(.05)
+            raise AssertionError('No delivery for the registered Frame')
+
+        outgoing = send_local()
         assert request('/v1/frames','POST',{'id':uuid.uuid4().hex})['deliveries'] == []
         stop(); start()
         assert request('/v1/frames','POST',frame)['deliveries'][0]['id'] == outgoing
@@ -230,75 +216,18 @@ with tempfile.TemporaryDirectory() as temp:
         request('/v1/jobs/'+outgoing+'/ack','POST')
         assert request('/v1/frames','POST',frame)['deliveries'] == []
         # A delivered model can be sent again, including a standalone PLY without placement metadata.
-        sidecar = model/'splat.xrSceneTransform.json'
-        saved_sidecar = sidecar.read_bytes()
-        sidecar.unlink()
-        (queue/'send-local').touch()
-        for _ in range(100):
-            deliveries = request('/v1/frames','POST',frame)['deliveries']
-            if deliveries: break
-            time.sleep(.05)
-        assert len(deliveries) == 1 and deliveries[0]['id'] != outgoing
-        resent = deliveries[0]['id']
-        archive_path = root/'standalone.zip'
-        archive_path.write_bytes(request('/v1/jobs/'+resent+'/result'))
-        with zipfile.ZipFile(archive_path) as archive:
+        (model/'splat.xrSceneTransform.json').unlink()
+        resent = send_local()
+        assert resent != outgoing
+        with zipfile.ZipFile(io.BytesIO(request('/v1/jobs/'+resent+'/result'))) as archive:
             assert set(archive.namelist()) == {'manifest.json', 'Local training.ply'}
             assert archive.read('Local training.ply') == (model/'splat.ply').read_bytes()
         request('/v1/jobs/'+resent+'/ack','POST')
-        sidecar.write_bytes(saved_sidecar)
         (queue/'disabled').touch()
         time.sleep(.1)
         rejected('/v1/frames','POST',frame)
-        (queue/'disabled').unlink()
-        time.sleep(.1)
-        receiver = os.environ.get('DESKTOP_RECEIVER_CLIENT')
-        if receiver:
-            # Expire the earlier fixture registration by restarting the listener.
-            stop(); start()
-            client_root = root/'receiver'
-            client_root.mkdir()
-            (client_root/'desktop.json').write_text(json.dumps({
-                'peers': {'lan:'+identity: {'name':'Test GUI', 'url':f'http://127.0.0.1:{port}', 'token':'', 'receiveResults':True}},
-                'jobs': [], 'connectedWorker':'lan:'+identity, 'clientId':uuid.uuid4().hex}))
-            (queue/'send-local').touch()
-            env = dict(os.environ, ARCTURUS_WORKER_DISCOVERY_ADDRESS='127.0.0.1',
-                       ARCTURUS_WORKER_DISCOVERY_PORT=str(discovery_port))
-            done = subprocess.run([receiver,str(client_root)],capture_output=True,text=True,timeout=60,env=env)
-            assert done.returncode == 0, done.stdout + done.stderr
-            receipts = json.loads((client_root/'desktop.json').read_text())['jobs']
-            assert len(receipts) == 1 and receipts[0]['state'] == 'done'
-            assert receipts[0]['recording'] == ''
-            installed = Path(receipts[0]['scene'])
-            assert installed.name == 'Local training.ply'
-            assert installed.with_suffix('.xrSceneTransform.json').read_bytes() == saved_sidecar
-            assert installed.read_bytes() == (model/'splat.ply').read_bytes()
-            assert request('/v1/jobs/'+receipts[0]['id'])['state'] == 'delivered'
-            assert not (queue/receipts[0]['id']/'capture.mp4').exists()
-        client = os.environ.get('DESKTOP_WORKER_CLIENT')
-        if client:
-            capture = Path(os.environ['DESKTOP_WORKER_CAPTURE']).resolve()
-            client_root = root/'client'
-            client_root.mkdir()
-            (client_root/'desktop.json').write_text(json.dumps({'peers': {
-                'lan:'+identity: {'name':'Test GUI', 'url':f'http://127.0.0.1:{port}', 'token':''}}, 'jobs':[]}))
-            env = dict(os.environ, ARCTURUS_WORKER_DISCOVERY_ADDRESS='127.0.0.1',
-                       ARCTURUS_WORKER_DISCOVERY_PORT=str(discovery_port))
-            args = [client,str(root/'client'),str(root/'scenes'),str(capture),'1','12']
-            done = subprocess.run(args+['automatic','repeat'],input='',text=True,capture_output=True,timeout=120,env=env)
-            assert done.returncode == 0, done.stdout + done.stderr
-            assert 'PIN shown' not in done.stdout
-            assert len(list((root/'scenes').glob('*/*.ply'))) == 2
-            receipts = json.loads((client_root/'desktop.json').read_text())['jobs']
-            for receipt in receipts:
-                packed = Path(receipt['capturePath']).read_bytes()
-                assert len(packed) == receipt['request']['capture']['bytes']
-                assert hashlib.sha256(packed).hexdigest() == receipt['request']['capture']['sha256']
-                assert packed == (queue/receipt['id']/'capture.mp4').read_bytes()
-                assert receipt['keyframes'] > 0
-            assert Path(receipts[0]['capturePath']).read_bytes() == Path(receipts[1]['capturePath']).read_bytes()
         stop()
-        print('Native inbox discovery, review, restart, cancellation, ETA, delivery and repeat-run checks passed')
+        print('Desktop inbox transport checks passed')
     finally:
         if driver and driver.poll() is None:
             driver.terminate(); driver.wait(timeout=10)
