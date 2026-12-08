@@ -57,7 +57,7 @@ with tempfile.TemporaryDirectory() as temp:
             if not request('/v1/worker')['busy']: break
             time.sleep(.02)
         ident = uuid.uuid4().hex
-        value = {'schema':'arcturus-desktop-job/v1', 'id':ident, 'title':'Test capture',
+        value = {'schema':'arcturus-desktop-job/v1', 'id':ident, 'title':'Workshop / take 2',
                  'capture':{'bytes':len(payload),'sha256':hashlib.sha256(payload).hexdigest()},
                  'options':{'iterations':3,'maxFrames':12,'fps':0,'mode':mode}}
         request('/v1/jobs','POST',value)
@@ -151,6 +151,8 @@ with tempfile.TemporaryDirectory() as temp:
         archive = root/'result.zip'; archive.write_bytes(bundle)
         with zipfile.ZipFile(archive) as z:
             manifest = json.loads(z.read('manifest.json'))
+            assert manifest['entry'] == 'Workshop _ take 2.ply'
+            assert set(z.namelist()) == {'manifest.json', manifest['entry'], 'Workshop _ take 2.xrSceneTransform.json'}
             for item in manifest['levels']:
                 content = z.read(item['file'])
                 assert len(content) == item['bytes'] and hashlib.sha256(content).hexdigest() == item['sha256']
@@ -241,8 +243,8 @@ with tempfile.TemporaryDirectory() as temp:
         archive_path = root/'standalone.zip'
         archive_path.write_bytes(request('/v1/jobs/'+resent+'/result'))
         with zipfile.ZipFile(archive_path) as archive:
-            assert set(archive.namelist()) == {'manifest.json', 'scene.ply'}
-            assert archive.read('scene.ply') == (model/'splat.ply').read_bytes()
+            assert set(archive.namelist()) == {'manifest.json', 'Local training.ply'}
+            assert archive.read('Local training.ply') == (model/'splat.ply').read_bytes()
         request('/v1/jobs/'+resent+'/ack','POST')
         sidecar.write_bytes(saved_sidecar)
         (queue/'disabled').touch()
@@ -267,7 +269,10 @@ with tempfile.TemporaryDirectory() as temp:
             receipts = json.loads((client_root/'desktop.json').read_text())['jobs']
             assert len(receipts) == 1 and receipts[0]['state'] == 'done'
             assert receipts[0]['recording'] == ''
-            assert Path(receipts[0]['scene']).read_bytes() == (model/'splat.ply').read_bytes()
+            installed = Path(receipts[0]['scene'])
+            assert installed.name == 'Local training.ply'
+            assert installed.with_suffix('.xrSceneTransform.json').read_bytes() == saved_sidecar
+            assert installed.read_bytes() == (model/'splat.ply').read_bytes()
             assert request('/v1/jobs/'+receipts[0]['id'])['state'] == 'delivered'
             assert not (queue/receipts[0]['id']/'capture.mp4').exists()
         client = os.environ.get('DESKTOP_WORKER_CLIENT')

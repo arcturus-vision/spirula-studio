@@ -7,6 +7,7 @@
 #include <fstream>
 #include <random>
 #include <stdexcept>
+#include <string_view>
 #ifdef _WIN32
 #include <winsock2.h>
 #include <ws2tcpip.h>
@@ -31,6 +32,31 @@ bool hex(const std::string &s, size_t n) {
 std::string text(const JsonValue &v, const char *key) {
     const auto *p = v.find(key);
     return p ? p->as_string() : "";
+}
+std::string bundle_stem(const std::string &title) {
+    // Keep both the PLY and its longer transform filename within Frame's 128-byte entry limit.
+    std::string stem;
+    for (unsigned char c : title) {
+        if (stem.size() == 80)
+            break;
+        if (stem.empty() && (c == ' ' || c == '.'))
+            continue;
+        const bool letter = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+        const bool number = c >= '0' && c <= '9';
+        stem += letter || number || std::string_view(" ._-()+,'&").find(c) != std::string_view::npos ? char(c) : '_';
+    }
+    stem.erase(stem.find_last_not_of(" .") + 1);
+    if (stem.empty())
+        return "Scene";
+    auto base = stem.substr(0, stem.find('.'));
+    for (char &c : base)
+        if (c >= 'a' && c <= 'z')
+            c -= 'a' - 'A';
+    if (base == "CON" || base == "PRN" || base == "AUX" || base == "NUL" ||
+        (base.size() == 4 && (base.compare(0, 3, "COM") == 0 || base.compare(0, 3, "LPT") == 0) &&
+         base.back() >= '0' && base.back() <= '9'))
+        stem.insert(0, "_");
+    return stem;
 }
 std::string read(const fs::path &path) {
     std::ifstream in(path, std::ios::binary);
@@ -604,6 +630,8 @@ void DesktopInbox::ready_to_send(const std::string &id, const fs::path &model) {
 void DesktopInbox::complete(const std::string &id, const fs::path &model) {
     if (_export.joinable())
         _export.join();
+    std::string stem;
+    bool delivery = false;
     {
         std::lock_guard lock(_mutex);
         for (auto &job : _jobs)
@@ -611,6 +639,8 @@ void DesktopInbox::complete(const std::string &id, const fs::path &model) {
                 if (job.cancel || terminal(job.state))
                     return;
                 job.state = "processing";
+                stem = bundle_stem(job.title);
+                delivery = job.mode == "delivery";
                 job.stage = "exporting";
                 job.stage_detail.clear();
                 job.model_path = model.string();
@@ -618,14 +648,9 @@ void DesktopInbox::complete(const std::string &id, const fs::path &model) {
                 save(job);
             }
     }
-    bool delivery = false;
-    {
-        std::lock_guard lock(_mutex);
-        for (const auto &job : _jobs)
-            if (job.id == id)
-                delivery = job.mode == "delivery";
-    }
-    _export = std::thread([this, id, model, delivery] {
+    if (stem.empty())
+        return;
+    _export = std::thread([this, id, model, delivery, stem] {
         try {
             const fs::path ply = fs::is_directory(model) ? model / "splat.ply" : model;
             const fs::path sidecar = ply.parent_path() / (ply.stem().string() + ".xrSceneTransform.json");
@@ -639,15 +664,15 @@ void DesktopInbox::complete(const std::string &id, const fs::path &model) {
             input.read(magic, sizeof magic);
             if (std::string(magic, sizeof magic) != "ply\n")
                 throw std::runtime_error("invalid_native_ply");
-            std::vector<std::pair<std::string, fs::path>> files = {{"scene.ply", ply}};
+            std::vector<std::pair<std::string, fs::path>> files = {{stem + ".ply", ply}};
             if (has_sidecar)
-                files.emplace_back("scene.xrSceneTransform.json", sidecar);
+                files.emplace_back(stem + ".xrSceneTransform.json", sidecar);
             JsonWriter manifest;
             manifest.object()
                 .field("format", "arcturus-scene-bundle")
                 .field("version", 1)
                 .field("jobId", id)
-                .field("entry", "scene.ply")
+                .field("entry", files.front().first)
                 .key("levels")
                 .array();
             for (const auto &f : files)
