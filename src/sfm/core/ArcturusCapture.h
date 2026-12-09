@@ -38,6 +38,9 @@ std::vector<ArcturusFrame> select_arcturus_import_frames(
     bool keyframes, int max_count, double fps, double clip_start, double clip_end);
 // Level a +Z-forward camera pose in a +Z-up world, preserving its position.
 Pose arcturus_xr_starting_pose(const Pose &world_from_camera, double display_degrees);
+// XR start in model coordinates, with camera axes right, down, forward.
+Pose level_xr_pose(const Pose &camera, Vec3 up);
+std::string xr_scene_transform(const Pose &initial);
 using ArcturusPoseMap = std::map<std::string, std::pair<Pose, double>>;
 ArcturusPoseMap read_arcturus_poses(const std::string &images);
 void align_arcturus_dataset(const std::string &workspace, const std::string &images);

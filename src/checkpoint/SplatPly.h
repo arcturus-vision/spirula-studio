@@ -46,6 +46,7 @@ struct SplatCloud {
 // False for a plain point cloud, a mesh, or a file that is not a PLY at all --
 // it answers a question about the file, so it never throws.
 bool is_splat_ply(const std::string& path);
+bool splat_ply_uses_y_up(const std::string& path);
 
 // Throws std::runtime_error naming the file and what was wrong with it.
 // `want_sh` false skips the f_rest and sb_params columns, which are most of

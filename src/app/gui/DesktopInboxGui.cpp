@@ -3,6 +3,7 @@
 #include "app/gui/GuiApp.h"
 #include "app/gui/Ui.h"
 #include "checkpoint/SplatPly.h"
+#include "sfm/core/ArcturusCapture.h"
 #include "i18n/TimeFormat.h"
 #include "i18n/catalog/Dataset.h"
 #include "i18n/catalog/DesktopWorker.h"
@@ -121,6 +122,35 @@ std::filesystem::path GuiApp::desktop_saved_model() {
     }
 }
 
+std::string GuiApp::desktop_view_transform(const fs::path &model) {
+    if (fs::is_regular_file(model.parent_path() / (model.stem().string() + ".xrSceneTransform.json")))
+        return {};
+    const ViewportPanel *panel = nullptr;
+    if (_screen == Screen::Train && desktop_saved_model() == model)
+        panel = &_viewport;
+    if (_screen == Screen::Viewer)
+        for (const auto &pane : _compare.splat_panes())
+            if (pane.file == model) {
+                panel = pane.panel;
+                break;
+            }
+    if (!panel || !(panel->attached() || panel->hardware_active()))
+        throw std::runtime_error("Open this splat in Spirula to choose its starting view on Frame.");
+    float m[12];
+    double up[3];
+    panel->splat_view_pose(m, up);
+    // OpenGL looks along -Z with +Y up. Frame's sidecar uses CV camera axes.
+    sfm::Pose pose{{m[0], -m[1], -m[2], m[4], -m[5], -m[6], m[8], -m[9], -m[10]},
+                   {m[3], m[7], m[11]}};
+    pose = sfm::level_xr_pose(pose, {up[0], up[1], up[2]});
+    if (spirula::splat_ply_uses_y_up(model.string())) {
+        // The viewer decoded the SuperSplat file into native axes; Frame reads the stored axes.
+        const sfm::Mat3 stored{-1,0,0, 0,0,-1, 0,-1,0};
+        pose = {sfm::mul(stored, pose.R), sfm::mul(stored, pose.t)};
+    }
+    return sfm::xr_scene_transform(pose);
+}
+
 static const char *job_status(const DesktopInbox::Job &job) {
     if (job.state == "processing" && !job.stage_detail.empty())
         return job.stage_detail.c_str();
@@ -175,10 +205,16 @@ static void draw_job_progress(const DesktopInbox::Job &job) {
     }
 }
 
-static void draw_review_send(DesktopInbox &inbox, const DesktopInbox::Job &job, bool allow_send) {
+void GuiApp::draw_review_send(const DesktopInbox::Job &job, bool allow_send) {
     if (allow_send && job.mode == "review" && job.state == "awaiting_send") {
-        if (ui::Button(inbox_msg::inbox_send))
-            inbox.complete(job.id, job.model_path);
+        if (ui::Button(inbox_msg::inbox_send)) {
+            try {
+                _desktop_inbox.complete(job.id, job.model_path, desktop_view_transform(job.model_path));
+                _desktop_error.clear();
+            } catch (const std::exception &e) {
+                _desktop_error = e.what();
+            }
+        }
         ui::help_on_hover(inbox_msg::inbox_send_help);
     }
 }
@@ -204,7 +240,7 @@ void GuiApp::draw_desktop_send_controls(bool in_panel) {
     if (job_delivery) {
         if (!in_panel) {
             draw_job_progress(*source);
-            draw_review_send(_desktop_inbox, *source, allow_send);
+            draw_review_send(*source, allow_send);
         }
     } else if (allow_send && _desktop_inbox.accepting()) {
         ui::Text(inbox_msg::inbox_saved_splat, {model.filename().string()});
@@ -224,7 +260,7 @@ void GuiApp::draw_desktop_send_controls(bool in_panel) {
                 ImGui::BeginDisabled(unsaved);
                 if (ui::Button(inbox_msg::inbox_send)) {
                     try {
-                        _desktop_inbox.send(frame.id, model.stem().string(), model);
+                        _desktop_inbox.send(frame.id, model.stem().string(), model, desktop_view_transform(model));
                         _desktop_error.clear();
                     } catch (const std::exception &e) {
                         _desktop_error = e.what();
@@ -299,7 +335,7 @@ void GuiApp::draw_desktop_inbox() {
                 if (ui::Button(inbox_msg::inbox_cancel_queued))
                     _desktop_inbox.fail(job.id, "Cancelled on desktop", true);
             }
-            draw_review_send(_desktop_inbox, job, allow_send);
+            draw_review_send(job, allow_send);
             ImGui::PopID();
         }
         draw_desktop_send_controls(true);
@@ -522,7 +558,7 @@ void GuiApp::pump_desktop_inbox() {
                 _desktop_inbox.ready_to_send(job.id, model);
                 _show_desktop_inbox = true;
             } else
-                _desktop_inbox.complete(job.id, model);
+                _desktop_inbox.complete(job.id, model, desktop_view_transform(model));
             const bool automatic = job.mode == "automatic";
             _desktop_job.reset();
             _desktop_phase.clear();

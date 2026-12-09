@@ -19,7 +19,9 @@ Spirula must be idle on Home to accept a new recording. If it is busy, finish
 or stop the current work and return Home before retrying.
 
 You can also send a saved PLY splat from Spirula's trainer or viewer. Save any
-edits first, then choose **Send to Frame** for the connected headset.
+edits first, then choose **Send to Frame** for the connected headset. If the splat
+has no XR transform, Frame starts at your current viewing position, facing your
+heading with the horizon level.
 
 Transfers resume after reconnecting to the network.
 Keep Spirula open while it processes; Gaussian XR can be closed and reopened

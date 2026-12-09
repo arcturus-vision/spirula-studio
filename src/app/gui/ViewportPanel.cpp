@@ -711,6 +711,20 @@ void ViewportPanel::nav_camera(int W, int H, float w2c[12], float& fx,
     camera_model = _cam_model;
 }
 
+void ViewportPanel::splat_view_pose(float c2w[12], double up[3]) const {
+    const auto &cfg = hardware_active() ? _hardware_cfg : _worker.config();
+    spirula::Sim3 scale;
+    scale.s = cfg.relative_scale.value_or(1.f);
+    const auto file_from_shared = scale * spirula::Sim3::from_3x4(cfg.train_to_normalized.data()) *
+                                  spirula::Sim3::from_3x4(_m2s).inverse();
+    _cam.c2w(c2w);
+    auto camera = file_from_shared * spirula::Sim3::from_3x4(c2w);
+    camera.s = 1;
+    camera.to_3x4(c2w);
+    const double shared_up[] = {_cam.world_up[0], _cam.world_up[1], _cam.world_up[2]};
+    file_from_shared.rotate(shared_up, up);
+}
+
 void ViewportPanel::nav_pose(float c2w[12], float target[3]) const {
     _cam.c2w(c2w);
     for (int i = 0; i < 3; i++) target[i] = _cam.target[i];

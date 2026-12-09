@@ -345,6 +345,13 @@ int main(int argc, char **argv) {
         try { sfm::select_arcturus_import_frames(long_capture, long_keys, true, 0, 0, 2, 4); }
         catch (...) { rejected = true; }
         require(rejected, "too few trimmed keyframes rejected");
+        {
+            const sfm::Pose tilted{sfm::angleAxisToRotation({.4, 0, .2}), {3, 5, 7}};
+            auto start = sfm::level_xr_pose(tilted, {0, -1, 0});
+            require(start.R[4] == 1 && std::abs(start.R[5]) < 1e-10 &&
+                    (start.t - tilted.t).norm() == 0 && std::abs(sfm::det3(start.R)-1) < 1e-10,
+                    "Frame starts level at the viewer position in a -Y-up scene");
+        }
         for (double pitch : {0., .4, 1.5707963267948966, -1.5707963267948966}) {
             for (double display : {0., 90., 180., -90.}) {
                 sfm::Pose camera{sfm::angleAxisToRotation({pitch - 1.5707963267948966, 0, 0}), {1, 2, 3}};

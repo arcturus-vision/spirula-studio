@@ -33,7 +33,7 @@ class DesktopInbox {
     };
     static bool automatic_in_progress(const std::vector<Job> &jobs);
     std::vector<Frame> frames() const;
-    void send(const std::string &frame, const std::string &title, const std::filesystem::path &model);
+    void send(const std::string &frame, const std::string &title, const std::filesystem::path &model, std::string view_transform);
     ~DesktopInbox();
     void start(const std::filesystem::path &root, int port = 9487, int discovery_port = 9488);
     void stop();
@@ -52,7 +52,7 @@ class DesktopInbox {
     bool cancelled(const std::string &id) const;
     void fail(const std::string &id, const std::string &reason, bool cancelled = false);
     void ready_to_send(const std::string &id, const std::filesystem::path &model);
-    void complete(const std::string &id, const std::filesystem::path &model);
+    void complete(const std::string &id, const std::filesystem::path &model, std::string view_transform);
     std::filesystem::path directory(const std::string &id) const { return _root / id; }
 
   private:

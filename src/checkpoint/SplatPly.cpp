@@ -239,6 +239,11 @@ void splat_ply_put_rest(const float* rest, const ColorBasis& basis, float* out) 
 }
 
 
+bool splat_ply_uses_y_up(const std::string& path) {
+    std::ifstream f(path, std::ios::binary);
+    return f && read_header(f).y_up;
+}
+
 bool is_splat_ply(const std::string& path) {
     std::ifstream f(path, std::ios::binary);
     if (!f) return false;

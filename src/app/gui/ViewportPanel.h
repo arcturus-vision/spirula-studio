@@ -146,6 +146,8 @@ public:
 
     // ---- what render mode drives (app/gui/render/) ----
 
+    // Camera-to-world (OpenGL axes) and navigation up in the rendered splat's native coordinates.
+    void splat_view_pose(float c2w[12], double up[3]) const;
     // The navigation pose, shared frame: camera-to-world 3x4 in OpenGL axes
     // and the orbit pivot. Setting it jumps; nothing animates.
     void nav_pose(float c2w[12], float target[3]) const;

@@ -7,6 +7,7 @@
 #include <fstream>
 #include <iomanip>
 #include <map>
+#include <sstream>
 
 namespace sfm {
 namespace amsg = spirula::i18n::msg::arcturus;
@@ -18,15 +19,33 @@ Pose arcturus_xr_starting_pose(const Pose &world_from_camera, double display_deg
     const double angle = display_degrees * 3.141592653589793 / 180;
     const Mat3 display{
         std::cos(angle), -std::sin(angle), 0, std::sin(angle), std::cos(angle), 0, 0, 0, 1};
-    const auto R = mul(world_from_camera.R, display);
-    Vec3 forward{R[2], R[5], 0}, down{0, 0, -1};
+    return level_xr_pose({mul(world_from_camera.R, display), world_from_camera.t}, {0, 0, 1});
+}
+
+Pose level_xr_pose(const Pose &camera, Vec3 up) {
+    const auto down = up.normalized() * -1;
+    const auto &R = camera.R;
+    Vec3 forward{R[2], R[5], R[8]};
+    forward = forward - down * forward.dot(down);
     if (forward.norm() < 1e-6)
-        forward = Vec3{R[0], R[3], 0}.cross(down);
+        forward = Vec3{R[0], R[3], R[6]}.cross(down);
     if (forward.norm() < 1e-6)
         throw std::runtime_error(amsg::err_cannot_determine_arcturus_xr_starting_heading.get());
     forward = forward.normalized();
     const auto right = down.cross(forward);
-    return {{right.x, 0, forward.x, right.y, 0, forward.y, 0, -1, 0}, world_from_camera.t};
+    return {{right.x, down.x, forward.x, right.y, down.y, forward.y, right.z, down.z, forward.z}, camera.t};
+}
+
+std::string xr_scene_transform(const Pose &initial) {
+    const double translation[] = {initial.t.x, initial.t.y, initial.t.z};
+    std::ostringstream sidecar;
+    sidecar.imbue(std::locale::classic());
+    sidecar << std::setprecision(17) << "{\"transform\":[";
+    for (int row = 0; row < 3; ++row)
+        sidecar << '[' << initial.R[row * 3] << ',' << initial.R[row * 3 + 1] << ','
+                << initial.R[row * 3 + 2] << ',' << translation[row] << "],";
+    sidecar << "[0,0,0,1]],\"worldScale\":1,\"worldScaleOffset\":[0,0,0]}\n";
+    return sidecar.str();
 }
 
 ArcturusPoseMap read_arcturus_poses(const std::string &images) {
@@ -226,13 +245,8 @@ void align_arcturus_dataset(const std::string &workspace, const std::string &ima
     });
     const auto initial = arcturus_xr_starting_pose(
         {sfm::transpose(start->pose.R), sfm::cameraCenter(start->pose)}, targets.at(start->name).second);
-    const double translation[] = {initial.t.x, initial.t.y, initial.t.z};
     std::ofstream sidecar(fs::path(workspace) / "scene.xrSceneTransform.json");
-    sidecar << std::setprecision(17) << "{\"transform\":[";
-    for (int row = 0; row < 3; ++row)
-        sidecar << '[' << initial.R[row * 3] << ',' << initial.R[row * 3 + 1] << ','
-                << initial.R[row * 3 + 2] << ',' << translation[row] << "],";
-    sidecar << "[0,0,0,1]],\"worldScale\":1,\"worldScaleOffset\":[0,0,0]}\n";
+    sidecar << xr_scene_transform(initial);
     report.close();
     sidecar.close();
     if (!report || !sidecar)

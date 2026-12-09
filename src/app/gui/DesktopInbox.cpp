@@ -589,7 +589,7 @@ std::vector<DesktopInbox::Frame> DesktopInbox::frames() const {
     return result;
 }
 
-void DesktopInbox::send(const std::string &frame, const std::string &title, const fs::path &model) {
+void DesktopInbox::send(const std::string &frame, const std::string &title, const fs::path &model, std::string view_transform) {
     Job job;
     {
         std::lock_guard lock(_mutex);
@@ -618,7 +618,7 @@ void DesktopInbox::send(const std::string &frame, const std::string &title, cons
         save(job);
         _jobs.push_back(job);
     }
-    complete(job.id, model);
+    complete(job.id, model, std::move(view_transform));
 }
 
 void DesktopInbox::ready_to_send(const std::string &id, const fs::path &model) {
@@ -634,7 +634,7 @@ void DesktopInbox::ready_to_send(const std::string &id, const fs::path &model) {
         }
 }
 
-void DesktopInbox::complete(const std::string &id, const fs::path &model) {
+void DesktopInbox::complete(const std::string &id, const fs::path &model, std::string view_transform) {
     std::lock_guard lock(_mutex);
     auto at = std::find_if(_jobs.begin(), _jobs.end(), [&](const Job &j) { return j.id == id; });
     if (!_exports || at == _jobs.end() || at->cancel || terminal(at->state) || at->stage == "exporting")
@@ -645,14 +645,19 @@ void DesktopInbox::complete(const std::string &id, const fs::path &model) {
     at->model_path = model.string();
     at->progress = at->eta = -1;
     save(*at);
-    _exports->submit([this, id, model, delivery = at->mode == "delivery", stem = bundle_stem(at->title)] {
+    _exports->submit([this, id, model, view_transform = std::move(view_transform), stem = bundle_stem(at->title)] {
         try {
             const fs::path ply = fs::is_directory(model) ? model / "splat.ply" : model;
-            const fs::path sidecar = ply.parent_path() / (ply.stem().string() + ".xrSceneTransform.json");
-            const bool has_sidecar = fs::is_regular_file(sidecar);
-            if (!fs::is_regular_file(ply) || (!delivery && !has_sidecar))
-                throw std::runtime_error("scene_or_metric_transform_missing");
-            if (has_sidecar && !parse(read(sidecar)).is_object())
+            fs::path sidecar = ply.parent_path() / (ply.stem().string() + ".xrSceneTransform.json");
+            if (!fs::is_regular_file(ply))
+                throw std::runtime_error("scene_missing");
+            if (!fs::is_regular_file(sidecar)) {
+                if (view_transform.empty())
+                    throw std::runtime_error("Open this splat in Spirula to choose its starting view on Frame.");
+                sidecar = directory(id) / "view.xrSceneTransform.json";
+                write(sidecar, view_transform);
+            }
+            if (!parse(read(sidecar)).is_object())
                 throw std::runtime_error("invalid_scene_transform");
             char magic[4] = {};
             std::ifstream input(ply, std::ios::binary);
@@ -660,8 +665,7 @@ void DesktopInbox::complete(const std::string &id, const fs::path &model) {
             if (std::string(magic, sizeof magic) != "ply\n")
                 throw std::runtime_error("invalid_native_ply");
             std::vector<std::pair<std::string, fs::path>> files = {{stem + ".ply", ply}};
-            if (has_sidecar)
-                files.emplace_back(stem + ".xrSceneTransform.json", sidecar);
+            files.emplace_back(stem + ".xrSceneTransform.json", sidecar);
             JsonWriter manifest;
             manifest.object()
                 .field("format", "arcturus-scene-bundle")

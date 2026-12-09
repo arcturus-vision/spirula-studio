@@ -463,6 +463,8 @@ private:
     void draw_desktop_send_controls(bool in_panel = false);
     bool desktop_ready() const;
     std::filesystem::path desktop_saved_model();
+    std::string desktop_view_transform(const std::filesystem::path &model);
+    void draw_review_send(const DesktopInbox::Job &job, bool allow_send);
     DesktopInbox _desktop_inbox;
     std::optional<DesktopInbox::Job> _desktop_job;
     std::string _desktop_phase, _desktop_dataset, _desktop_error;

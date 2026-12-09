@@ -220,7 +220,14 @@ with tempfile.TemporaryDirectory() as temp:
         resent = send_local()
         assert resent != outgoing
         with zipfile.ZipFile(io.BytesIO(request('/v1/jobs/'+resent+'/result'))) as archive:
-            assert set(archive.namelist()) == {'manifest.json', 'Local training.ply'}
+            name = 'Local training.xrSceneTransform.json'
+            assert set(archive.namelist()) == {'manifest.json', 'Local training.ply', name}
+            sidecar = archive.read(name)
+            assert json.loads(sidecar)['transform'] == [[1,0,0,3],[0,0,1,4],[0,-1,0,5],[0,0,0,1]]
+            levels = json.loads(archive.read('manifest.json'))['levels']
+            assert next(item for item in levels if item['file'] == name) == {
+                'file': name, 'bytes': len(sidecar), 'sha256': hashlib.sha256(sidecar).hexdigest()}
+            assert not (model/'splat.xrSceneTransform.json').exists()
             assert archive.read('Local training.ply') == (model/'splat.ply').read_bytes()
         request('/v1/jobs/'+resent+'/ack','POST')
         (queue/'disabled').touch()
