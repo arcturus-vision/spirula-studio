@@ -46,10 +46,11 @@ intermediate files for diagnosis and does not report a completed import.
 The dataset retains `.arcturus-poses.txt` and `.arcturus-manifest.json` for each
 recording. A successful single-recording alignment also produces
 `.arcturus-raw-sparse/`, `alignment.json`, and `scene.xrSceneTransform.json`.
-Training opened from an aligned dataset keeps its metric coordinate frame and
-native fisheye projection. The XR starting view uses a registered camera nearest the
-median camera position, its MP4 display rotation, and a level horizontal heading.
-It preserves the scene's origin and scale. The trainer copies the sidecar only
+New aligned reconstructions use Spirula's +Z-up world frame and keep metric scale
+and native fisheye projection. The XR starting view uses a registered camera nearest
+the median camera position, its MP4 display rotation, and a level horizontal heading.
+The sidecar expresses that camera pose in the same world frame as the splat.
+The trainer copies the sidecar only
 with no scene centering, relative scale 1, and Y-up export disabled.
 
 Frame reuse requires a completed native import marker matching source size,

@@ -57,12 +57,12 @@ int main() {
         direction(ds.navigation_up->data(), {0, 0, 1});
         std::ofstream(root / ".arcturus-aligned") << "AV1-native-v2\n";
         dsparse::read_gauge(model.string(), ds);
-        direction(ds.navigation_up->data(), {0, -1, 0});
-        yaw(dsparse::normalized_up(ds));
+        direction(ds.navigation_up->data(), {0, 0, 1});
 
         std::ofstream(model / "gauge.txt") << "oriented 1\nmetric 1\nup_axis 0 -2 0\n";
         dsparse::read_gauge(model.string(), ds);
         direction(ds.navigation_up->data(), {0, -1, 0});
+        yaw(dsparse::normalized_up(ds));
         ds.train_to_normalized = {2,0,0,10, 0,0,-2,20, 0,2,0,30, 0,0,0,1};
         const auto up = dsparse::normalized_up(ds);
         direction(up.data(), {0, 0, 1});

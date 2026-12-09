@@ -208,19 +208,24 @@ void alignment_test() {
     std::ifstream gauge(root / "sparse/0/gauge.txt");
     const std::string gauge_text((std::istreambuf_iterator<char>(gauge)), {});
     gauge.close();
-    require(gauge_text.find("up_axis 0 -1 0\n") != std::string::npos, "tracking navigation up");
+    require(gauge_text.find("up_axis 0 0 1\n") != std::string::npos, "Spirula navigation up");
     auto aligned = sfm::Reconstruction::readBinary((root / "sparse/0").string());
-    require((aligned.points3D.at(1).xyz - sfm::transformPoint(truth, point.xyz)).norm() < 1e-7,
+    auto z_up = [](const sfm::Vec3 &p) { return sfm::Vec3{p.x, p.z, -p.y}; };
+    require((aligned.points3D.at(1).xyz - z_up(sfm::transformPoint(truth, point.xyz))).norm() < 1e-7,
             "metric points");
     for (uint32_t i = 0; i < 4; ++i)
         require((sfm::cameraCenter(aligned.images.at(i + 1).pose) -
-                 sfm::transformPoint(truth, centers[i]))
+                 z_up(sfm::transformPoint(truth, centers[i])))
                         .norm() < 1e-7,
                 "metric cameras");
     auto json = json_parse_file((root / "scene.xrSceneTransform.json").string());
     const auto &matrix = json.find("transform")->arr;
-    require(matrix[1].arr[0].num == 0 && matrix[1].arr[1].num == 1 && matrix[1].arr[2].num == 0,
-            "level XR pose");
+    require(matrix[0].arr[1].num == 0 && matrix[1].arr[1].num == 0 && matrix[2].arr[1].num == -1,
+            "XR camera down points along scene -Z");
+    const auto expected_forward = z_up({truth.R[2], 0, truth.R[8]}).normalized();
+    const sfm::Vec3 forward{matrix[0].arr[2].num, matrix[1].arr[2].num, matrix[2].arr[2].num};
+    require((forward - expected_forward).norm() < 1e-7,
+            "XR heading preserved in the new frame");
     require(fs::exists(root / ".arcturus-raw-sparse/images.bin"), "raw reconstruction retained");
     require(fs::exists(root / ".arcturus-aligned"), "successful alignment marked");
     m.points3D.clear();
@@ -342,10 +347,10 @@ int main(int argc, char **argv) {
         require(rejected, "too few trimmed keyframes rejected");
         for (double pitch : {0., .4, 1.5707963267948966, -1.5707963267948966}) {
             for (double display : {0., 90., 180., -90.}) {
-                sfm::Pose camera{sfm::angleAxisToRotation({pitch, 0, 0}), {1, 2, 3}};
+                sfm::Pose camera{sfm::angleAxisToRotation({pitch - 1.5707963267948966, 0, 0}), {1, 2, 3}};
                 auto initial = sfm::arcturus_xr_starting_pose(camera, display);
                 require((initial.t - camera.t).norm() < 1e-10, "starting position");
-                require(initial.R[3] == 0 && initial.R[4] == 1 && initial.R[5] == 0,
+                require(initial.R[6] == 0 && initial.R[7] == -1 && initial.R[8] == 0,
                         "level starting rotation");
                 require(std::abs(sfm::det3(initial.R) - 1) < 1e-10, "proper starting rotation");
             }

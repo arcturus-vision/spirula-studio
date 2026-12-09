@@ -19,14 +19,14 @@ Pose arcturus_xr_starting_pose(const Pose &world_from_camera, double display_deg
     const Mat3 display{
         std::cos(angle), -std::sin(angle), 0, std::sin(angle), std::cos(angle), 0, 0, 0, 1};
     const auto R = mul(world_from_camera.R, display);
-    Vec3 forward{R[2], 0, R[8]}, down{0, 1, 0};
+    Vec3 forward{R[2], R[5], 0}, down{0, 0, -1};
     if (forward.norm() < 1e-6)
-        forward = Vec3{R[0], 0, R[6]}.cross(down);
+        forward = Vec3{R[0], R[3], 0}.cross(down);
     if (forward.norm() < 1e-6)
         throw std::runtime_error(amsg::err_cannot_determine_arcturus_xr_starting_heading.get());
     forward = forward.normalized();
     const auto right = down.cross(forward);
-    return {{right.x, 0, forward.x, 0, 1, 0, right.z, 0, forward.z}, world_from_camera.t};
+    return {{right.x, 0, forward.x, right.y, 0, forward.y, 0, -1, 0}, world_from_camera.t};
 }
 
 ArcturusPoseMap read_arcturus_poses(const std::string &images) {
@@ -174,6 +174,10 @@ void align_arcturus_dataset(const std::string &workspace, const std::string &ima
         squared += d.dot(d);
         errors.push_back(d.norm());
     }
+    // Change world axes only. The calibrated cameras still look along local +Z.
+    const Mat3 z_up{1, 0, 0, 0, 0, 1, 0, -1, 0};
+    transform.R = sfm::mul(z_up, transform.R);
+    transform.t = sfm::mul(z_up, transform.t);
     for (auto &[id, image] : model.images)
         if (image.registered)
             image.pose = sfm::transformPose(transform, image.pose);
@@ -186,7 +190,7 @@ void align_arcturus_dataset(const std::string &workspace, const std::string &ima
     const fs::path output = fs::path(workspace) / "sparse" / "0";
     fs::create_directories(output);
     model.writeBinary(output.string());
-    std::ofstream(output / "gauge.txt") << "oriented 1\nmetric 1\nup_axis 0 -1 0\n";
+    std::ofstream(output / "gauge.txt") << "oriented 1\nmetric 1\nup_axis 0 0 1\n";
     std::sort(errors.begin(), errors.end());
     std::ofstream report(fs::path(workspace) / "alignment.json");
     report << std::setprecision(17) << "{\"scale\":" << transform.scale << ",\"rotation\":[";
@@ -220,16 +224,15 @@ void align_arcturus_dataset(const std::string &workspace, const std::string &ima
                db = (sfm::cameraCenter(b->pose) - median).norm();
         return da == db ? a->name < b->name : da < db;
     });
-    auto initial =
-        arcturus_xr_starting_pose({sfm::transpose(start->pose.R), sfm::cameraCenter(start->pose)},
-                                  targets.at(start->name).second);
-    sfm::Vec3 right{initial.R[0], initial.R[3], initial.R[6]};
-    sfm::Vec3 forward{initial.R[2], initial.R[5], initial.R[8]};
-    auto position = initial.t;
+    const auto initial = arcturus_xr_starting_pose(
+        {sfm::transpose(start->pose.R), sfm::cameraCenter(start->pose)}, targets.at(start->name).second);
+    const double translation[] = {initial.t.x, initial.t.y, initial.t.z};
     std::ofstream sidecar(fs::path(workspace) / "scene.xrSceneTransform.json");
-    sidecar << std::setprecision(17) << "{\"transform\":[[" << right.x << ",0," << forward.x << ','
-            << position.x << "],[0,1,0," << position.y << "],[" << right.z << ",0," << forward.z
-            << ',' << position.z << "],[0,0,0,1]],\"worldScale\":1,\"worldScaleOffset\":[0,0,0]}\n";
+    sidecar << std::setprecision(17) << "{\"transform\":[";
+    for (int row = 0; row < 3; ++row)
+        sidecar << '[' << initial.R[row * 3] << ',' << initial.R[row * 3 + 1] << ','
+                << initial.R[row * 3 + 2] << ',' << translation[row] << "],";
+    sidecar << "[0,0,0,1]],\"worldScale\":1,\"worldScaleOffset\":[0,0,0]}\n";
     report.close();
     sidecar.close();
     if (!report || !sidecar)

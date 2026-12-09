@@ -1226,18 +1226,8 @@ void read_gauge(const std::string& dir, ParsedDataset& ds) {
     }
     geo.ok = lat && lon;
     if (!alt) geo.alt_source.clear();
-    if (ds.gauge_oriented && !up) {
+    if (ds.gauge_oriented && !up)
         up = std::array<float, 3>{0, 0, 1};
-        // Native Arcturus imports predating up_axis keep tracking's -Y-up frame.
-        fs::path parent(dir);
-        for (int depth = 0; depth < 4 && !parent.empty(); ++depth, parent = parent.parent_path()) {
-            std::error_code ec;
-            if (fs::is_regular_file(parent / ".arcturus-aligned", ec)) {
-                up = std::array<float, 3>{0, -1, 0};
-                break;
-            }
-        }
-    }
     ds.navigation_up = up;
 }
 
