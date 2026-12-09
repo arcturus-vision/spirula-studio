@@ -2,7 +2,6 @@
 
 #include "app/gui/SfmRunner.h"
 #include "data/ArcturusRecording.h"
-#include "app/gui/ArcturusImport.h"
 
 #include "app/gui/SfmOptions.h"
 
@@ -25,6 +24,7 @@
 // module has no child to run (see availability()).
 #include "sfm/core/Log.h"
 #include "sfm/core/Manifest.h"
+#include "sfm/core/ArcturusCapture.h"
 #include "i18n/catalog/Sfm.h"
 #endif
 
@@ -1019,8 +1019,7 @@ void SfmRunner::run(SfmJob job) {
         const bool reuse_model = scanner_only || !makes(plan[Step::Model].act);
         if (!reuse_model) {
             if (arcturus) {
-                if (fs::exists(aligned_marker) &&
-                    spirula::has_multiple_arcturus_recordings(prep.image_dir)) {
+                if (fs::exists(aligned_marker)) {
                     fs::remove(ws / "alignment.json");
                     fs::remove(ws / "scene.xrSceneTransform.json");
                 }
@@ -1157,7 +1156,11 @@ void SfmRunner::run(SfmJob job) {
         if (!modelled && !scanner_stands_in)
             return fail(lmsg::err_no_reconstruction.get());
         if (!reuse_model && modelled) {
-            align_arcturus_dataset(ws.string(), prep.image_dir);
+#ifdef SS_TOOL_SFM
+            const auto alignment = sfm::align_arcturus_dataset(ws.string(), prep.image_dir);
+            if (alignment == sfm::ArcturusAlignment::VisualOnly)
+                record.note(Step::Model, kMadeVisualOnly);
+#endif
             if (fs::exists(ws / "alignment.json")) _not_metric = false;
             record.finish(Step::Model);
         }

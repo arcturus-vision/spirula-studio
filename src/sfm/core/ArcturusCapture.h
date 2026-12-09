@@ -5,6 +5,7 @@
 #include <array>
 #include <functional>
 #include <map>
+#include <set>
 
 namespace sfm {
 
@@ -16,6 +17,7 @@ struct ArcturusCamera {
 struct ArcturusFrame {
     double time = 0;
     std::array<Pose, 2> world_from_camera;
+    bool tracked = true;
 };
 struct ArcturusCapture {
     std::array<ArcturusCamera, 2> cameras;
@@ -42,8 +44,10 @@ Pose arcturus_xr_starting_pose(const Pose &world_from_camera, double display_deg
 Pose level_xr_pose(const Pose &camera, Vec3 up);
 std::string xr_scene_transform(const Pose &initial);
 using ArcturusPoseMap = std::map<std::string, std::pair<Pose, double>>;
-ArcturusPoseMap read_arcturus_poses(const std::string &images);
-void align_arcturus_dataset(const std::string &workspace, const std::string &images);
+ArcturusPoseMap read_arcturus_poses(const std::string &images,
+                                    std::set<std::string> *untracked = nullptr);
+enum class ArcturusAlignment { NotApplicable, Aligned, VisualOnly };
+ArcturusAlignment align_arcturus_dataset(const std::string &workspace, const std::string &images);
 Manifest arcturus_manifest(const ArcturusCapture &capture, const std::string &prefix = "", int eye = 0);
 
 } // namespace sfm

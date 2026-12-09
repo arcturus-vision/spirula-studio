@@ -638,9 +638,15 @@ int main() {
         p = plan(made);
         expect(p[Step::Model].act == Act::Reuse,
                "a completed tracking alignment reuses the model");
-        fs::remove(ws / "images" / ".arcturus-manifest.json");
         fs::remove(ws / ".arcturus-aligned");
         fs::remove(ws / "scene.xrSceneTransform.json");
+        calibrated.made.push_back(kMadeVisualOnly);
+        write_step_record(ws.string(), Step::Model, calibrated);
+        expect(plan(made)[Step::Model].act == Act::Reuse, "completed visual-only model is reusable");
+        calibrated.complete = false;
+        write_step_record(ws.string(), Step::Model, calibrated);
+        expect(plan(made)[Step::Model].why == Why::Resume, "interrupted visual-only model resumes");
+        fs::remove(ws / "images" / ".arcturus-manifest.json");
         write_step_record(ws.string(), Step::Model, previous);
         write_step_record(ws.string(), Step::Frames, previous_frames);
     }

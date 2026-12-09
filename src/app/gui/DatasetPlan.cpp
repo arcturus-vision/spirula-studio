@@ -1245,6 +1245,8 @@ DatasetPlan plan_dataset(const PlanJob& job, const WorkspaceState& ws,
 
     StepPlan& md = p[Step::Model];
     const bool masks_feed = masks_reach_features(job.prep, job.mask_features);
+    const bool visual_only = rr.complete &&
+        std::find(rr.made.begin(), rr.made.end(), kMadeVisualOnly) != rr.made.end();
     if (fixed(Step::Model)) {
         md = (*done)[Step::Model];
     } else if (!job.reconstruct) {
@@ -1257,7 +1259,7 @@ DatasetPlan plan_dataset(const PlanJob& job, const WorkspaceState& ws,
         // with this; frames made where there were none never were.
         set(md, Act::Redo, Why::Frames);
         md.ask = fr.ask || (fr.act == Act::Run && !req.redo_frames);
-    } else if (ws.arcturus_alignment_pending) {
+    } else if (ws.arcturus_alignment_pending && !visual_only) {
         set(md, Act::Run, Why::Resume);
     } else if (!rr.present) {
         set(md, Act::Reuse, Why::Unrecorded);

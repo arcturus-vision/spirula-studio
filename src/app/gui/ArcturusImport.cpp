@@ -266,6 +266,10 @@ bool extract_arcturus(const PrepJob &job, const PrepInput &input, const std::str
             input.clip_start, input.clip_end);
         count = (int)selected.size();
     }
+    const auto untracked = std::count_if(selected.begin(), selected.end(),
+                                         [](const auto &f) { return !f.tracked; });
+    if (untracked)
+        log(spirula::i18n::format(amsg::visual_pose_count, {(int)untracked, count}));
     auto rotations = sfm::video_display_rotations(input.path);
     if (rotations.size() != 2)
         throw std::runtime_error(amsg::err_arcturus_recording_must_have_exactly_two_video.get());
@@ -388,6 +392,10 @@ bool extract_arcturus(const PrepJob &job, const PrepInput &input, const std::str
             saved = saved && bool(image);
             if (!saved)
                 throw std::runtime_error(amsg::err_cannot_save_arcturus_image.get());
+            if (!f.tracked) {
+                poses << "untracked " << rel << '\n';
+                continue;
+            }
             poses << rel << ' ' << rotations[eye];
             for (double v : f.world_from_camera[eye].R)
                 poses << ' ' << v;
@@ -482,9 +490,6 @@ bool apply_arcturus_masks(const std::string &images, const std::string &masks,
     return true;
 }
 
-void align_arcturus_dataset(const std::string &workspace, const std::string &images) {
-    sfm::align_arcturus_dataset(workspace, images);
-}
 } // namespace gui
 #else
 namespace gui {
@@ -495,6 +500,5 @@ bool extract_arcturus(const PrepJob &, const PrepInput &, const std::string &, P
 }
 bool apply_arcturus_masks(const std::string &, const std::string &,
                           const std::atomic<bool> &, bool, int) { return false; }
-void align_arcturus_dataset(const std::string &, const std::string &) {}
 } // namespace gui
 #endif

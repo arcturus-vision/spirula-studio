@@ -57,9 +57,13 @@ ArcturusFrame frame(const JsonValue &raw) {
     ArcturusFrame f;
     f.time = number(field(raw, raw.has("playbackTimestampSec") ? "playbackTimestampSec" : "pts"));
     const auto &ex = field(raw, "extrinsics");
+    const Pose stereo = pose(field(ex, "avcam1InAvcam0"));
+    f.tracked = ex.has("avcam0InWorld");
+    if (!f.tracked)
+        return f;
     const Pose world_conversion{{1, 0, 0, 0, -1, 0, 0, 0, -1}, {0, 0, 0}};
     f.world_from_camera[0] = composePose(world_conversion, pose(field(ex, "avcam0InWorld")));
-    f.world_from_camera[1] = composePose(f.world_from_camera[0], pose(field(ex, "avcam1InAvcam0")));
+    f.world_from_camera[1] = composePose(f.world_from_camera[0], stereo);
     return f;
 }
 void calibration(const JsonValue &raw, ArcturusCapture &capture) {
@@ -234,10 +238,12 @@ select_arcturus_keyframes(const ArcturusCapture &capture,
             --it;
         if (it != frames.begin() && time - (it - 1)->time <= it->time - time)
             --it;
-        if (std::abs(it->time - time) > pose_tolerance || it->time <= last_pose)
-            throw std::runtime_error(amsg::keyframe_pose.get());
-        last_pose = it->time;
-        paired.push_back(*it);
+        if (std::abs(it->time - time) <= pose_tolerance && it->time > last_pose) {
+            paired.push_back(*it);
+            last_pose = it->time;
+        } else {
+            paired.emplace_back().tracked = false;
+        }
         paired.back().time = time;
     }
     if (fps > 0) {

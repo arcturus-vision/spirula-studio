@@ -163,7 +163,7 @@ void tracking_selection_test() {
     require(!sfm::trackingGraphHealthy(db, selected), "strong missed audit links expand");
 }
 
-void alignment_test() {
+void alignment_test(unsigned tracked_images) {
     namespace fs = std::filesystem;
     const auto root = fs::temp_directory_path() /
                       ("spirula-arcturus-test-" +
@@ -194,6 +194,10 @@ void alignment_test() {
         image.pose = {sfm::mat3Identity(), centers[i] * -1};
         m.images[image.id] = image;
         auto target = sfm::transformPoint(truth, centers[i]);
+        if (i >= tracked_images) {
+            poses << "untracked " << image.name << '\n';
+            continue;
+        }
         poses << image.name << " -90";
         for (double v : truth.R)
             poses << ' ' << v;
@@ -204,7 +208,16 @@ void alignment_test() {
     point.xyz = {.5, 1, 2};
     m.points3D[1] = point;
     m.writeBinary((root / "sparse/0").string());
-    sfm::align_arcturus_dataset(root.string(), (root / "images").string());
+    const auto alignment = sfm::align_arcturus_dataset(root.string(), (root / "images").string());
+    if (tracked_images == 0) {
+        require(alignment == sfm::ArcturusAlignment::VisualOnly &&
+                !fs::exists(root / "scene.xrSceneTransform.json"), "visual-only reconstruction completed without an XR pose");
+        const auto visual = sfm::Reconstruction::readBinary((root / "sparse/0").string());
+        require((visual.points3D.at(1).xyz - point.xyz).norm() < 1e-10, "visual gauge preserved");
+        fs::remove_all(root);
+        return;
+    }
+    require(alignment == sfm::ArcturusAlignment::Aligned, "mixed capture aligns to tracking");
     std::ifstream gauge(root / "sparse/0/gauge.txt");
     const std::string gauge_text((std::istreambuf_iterator<char>(gauge)), {});
     gauge.close();
@@ -305,13 +318,13 @@ int main(int argc, char **argv) {
             rejected = true;
         }
         require(rejected, "too few paired keyframes rejected");
-        rejected = false;
-        try {
-            sfm::select_arcturus_keyframes(synthetic, {{{0., .25, .9}, {0., .25, .9}}}, 0, .01);
-        } catch (...) {
-            rejected = true;
-        }
-        require(rejected, "keyframe without nearby tracking rejected");
+        auto gap = synthetic;
+        gap.frames[5].tracked = false;
+        auto mixed = sfm::select_arcturus_keyframes(gap, keys, 0, .05);
+        require(mixed.size() == 4 && !mixed[2].tracked && mixed[2].time == .5 &&
+                mixed.front().tracked && mixed.back().tracked, "untracked keyframes stay in the reconstruction");
+        mixed = sfm::select_arcturus_keyframes(synthetic, {{{0., .25, .9}, {0., .25, .9}}}, 0, .01);
+        require(!mixed[1].tracked && mixed[1].time == .25, "no substitute pose across a metadata gap");
         sfm::ArcturusCapture long_capture;
         for (int i = 0; i < 101; ++i) {
             sfm::ArcturusFrame sample;
@@ -376,8 +389,14 @@ int main(int argc, char **argv) {
                                 "]}],\"extrinsics\":{\"avcam0InWorld\":" + pose +
                                 ",\"avcam1InAvcam0\":" + stereo + "}}";
         sfm::ArcturusCapture parsed;
-        require(sfm::append_arcturus_packet(packet("json/v1", raw), parsed), "GPMF envelope");
-        require(parsed.frames.size() == 1 && parsed.cameras[0].params.size() == 8,
+        auto no_pose = raw;
+        const std::string world_field = "\"avcam0InWorld\":" + pose + ",";
+        no_pose.erase(no_pose.find(world_field), world_field.size());
+        require(sfm::append_arcturus_packet(packet("json/v1", no_pose), parsed) &&
+                !parsed.frames.front().tracked, "first sample can lack world tracking");
+        require(sfm::append_arcturus_packet(packet("json/v1", raw), parsed) &&
+                parsed.frames.back().tracked, "tracking resumes in the same capture");
+        require(parsed.frames.size() == 2 && parsed.cameras[0].params.size() == 8,
                 "complete metadata");
         require(parsed.cameras[0].params[0] == 1482 && parsed.cameras[0].params[1] == 1485 &&
                     parsed.cameras[0].params[2] == 1389 && parsed.cameras[0].params[7] == .01,
@@ -428,7 +447,8 @@ int main(int argc, char **argv) {
             rejected = true;
         }
         require(rejected, "truncated metadata rejection");
-        alignment_test();
+        alignment_test(3);
+        alignment_test(0);
         std::cout << "Arcturus metadata and alignment unit checks passed\n";
         if (argc == 2) {
             sfm::ArcturusCapture c;

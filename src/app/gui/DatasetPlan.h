@@ -27,6 +27,7 @@ inline constexpr int kNumModelParts = 4;
 // finished under the record's fields.
 inline constexpr const char* kMadeFeatures = "features";
 inline constexpr const char* kMadeMatches = "matches";
+inline constexpr const char* kMadeVisualOnly = "visual-only";
 
 // A stage kept although the plan would make it again, or made again although
 // it would be kept. Honoured only where StepPlan::lock allows.

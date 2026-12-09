@@ -342,6 +342,8 @@ SS_MSG(keyframe_rate,
     RU("Недопустимая частота ключевых кадров"),
     TR("Geçersiz anahtar kare örnekleme hızı"));
 SS_MSG_EN(keyframe_times, "Keyframe timestamps are invalid or not increasing");
+SS_MSG_EN(visual_pose_count, "Selected stereo pairs without tracking: {0} of {1}. Using image matching.");
+SS_MSG_EN(visual_alignment, "Too few usable tracking anchors. Keeping the visual reconstruction in its own coordinates.");
 SS_MSG_EN(keyframe_pose, "A stereo keyframe has no matching tracking pose");
 SS_MSG(keyframe_count,
     EN("At least three stereo keyframe pairs are required; increase FPS or the maximum count"),

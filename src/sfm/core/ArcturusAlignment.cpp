@@ -2,6 +2,7 @@
 #include "data/ArcturusRecording.h"
 #include "sfm/core/ArcturusCapture.h"
 #include "sfm/core/Model.h"
+#include "sfm/core/Log.h"
 #include "sfm/map/Merge.h"
 #include <filesystem>
 #include <fstream>
@@ -48,7 +49,7 @@ std::string xr_scene_transform(const Pose &initial) {
     return sidecar.str();
 }
 
-ArcturusPoseMap read_arcturus_poses(const std::string &images) {
+ArcturusPoseMap read_arcturus_poses(const std::string &images, std::set<std::string> *untracked) {
     ArcturusPoseMap targets;
     for (const auto &e : fs::recursive_directory_iterator(images)) {
         if (e.path().filename() != ".arcturus-poses.txt")
@@ -60,7 +61,17 @@ ArcturusPoseMap read_arcturus_poses(const std::string &images) {
         std::string name;
         double rotation;
         sfm::Pose pose;
-        while (in >> name >> rotation) {
+        auto relative_name = [&](const std::string &n) {
+            return (prefix == "." ? fs::path(n) : prefix / n).generic_string();
+        };
+        while (in >> name) {
+            if (name == "untracked") {
+                if (!(in >> name))
+                    throw std::runtime_error(amsg::err_incomplete_arcturus_pose_file.get());
+                if (untracked) untracked->insert(relative_name(name));
+                continue;
+            }
+            in >> rotation;
             for (double &v : pose.R)
                 in >> v;
             in >> pose.t.x >> pose.t.y >> pose.t.z;
@@ -76,7 +87,7 @@ ArcturusPoseMap read_arcturus_poses(const std::string &images) {
             const Vec3 y{pose.R[1], pose.R[4], pose.R[7]};
             const Vec3 z{pose.R[2], pose.R[5], pose.R[8]};
             valid = valid && x.cross(y).dot(z) > .999;
-            const auto key = (prefix == "." ? fs::path(name) : prefix / name).generic_string();
+            const auto key = relative_name(name);
             if (!valid || !targets.emplace(key, std::make_pair(pose, rotation)).second)
                 throw std::runtime_error(amsg::err_incomplete_arcturus_pose_file.get());
         }
@@ -84,21 +95,23 @@ ArcturusPoseMap read_arcturus_poses(const std::string &images) {
     return targets;
 }
 
-void align_arcturus_dataset(const std::string &workspace, const std::string &images) {
-    if (spirula::has_multiple_arcturus_recordings(images)) {
-        const fs::path completion = fs::path(workspace) / ".arcturus-aligned";
+ArcturusAlignment align_arcturus_dataset(const std::string &workspace, const std::string &images) {
+    const fs::path completion = fs::path(workspace) / ".arcturus-aligned";
+    auto clear_alignment = [&] {
         if (fs::exists(completion)) {
             fs::remove(completion);
             fs::remove(fs::path(workspace) / "alignment.json");
             fs::remove(fs::path(workspace) / "scene.xrSceneTransform.json");
         }
-        return;
+    };
+    if (spirula::has_multiple_arcturus_recordings(images)) {
+        clear_alignment();
+        return ArcturusAlignment::NotApplicable;
     }
-    const auto targets = read_arcturus_poses(images);
-    if (targets.empty())
-        return;
-    const auto completion = fs::path(workspace) / ".arcturus-aligned";
-    fs::remove(completion);
+    std::set<std::string> untracked;
+    const auto targets = read_arcturus_poses(images, &untracked);
+    if (targets.empty() && untracked.empty()) return ArcturusAlignment::NotApplicable;
+    clear_alignment();
     sfm::Reconstruction model;
     fs::path best;
     for (const auto &e : fs::directory_iterator(fs::path(workspace) / "sparse")) {
@@ -110,7 +123,7 @@ void align_arcturus_dataset(const std::string &workspace, const std::string &ima
             best = e.path();
         }
     }
-    if (model.numRegistered() * 2 < targets.size() || model.points3D.empty())
+    if ((untracked.empty() && model.numRegistered() * 2 < targets.size()) || model.points3D.empty())
         throw std::runtime_error(
             amsg::err_arcturus_reconstruction_registered_fewer_than_half_the.get());
     Manifest calibration;
@@ -148,7 +161,7 @@ void align_arcturus_dataset(const std::string &workspace, const std::string &ima
     std::vector<sfm::Vec3> src, dst;
     std::vector<sfm::Image *> registered;
     for (auto &[id, image] : model.images) {
-        if (!image.registered)
+        if (!image.registered || untracked.count(image.name))
             continue;
         if (!targets.count(image.name))
             throw std::runtime_error(spirula::i18n::format(amsg::unexpected_image, {image.name}));
@@ -177,12 +190,16 @@ void align_arcturus_dataset(const std::string &workspace, const std::string &ima
                 return true;
         return false;
     };
-    if (!noncollinear(src) || !noncollinear(dst))
-        throw std::runtime_error(
-            amsg::err_arcturus_tracking_alignment_requires_noncollinear_camera_positions.get());
     sfm::Sim3 transform;
-    if (!sfm::estimateSim3(src, dst, transform))
-        throw std::runtime_error(amsg::err_arcturus_tracking_alignment_is_degenerate.get());
+    const bool has_geometry = noncollinear(src) && noncollinear(dst);
+    if (!has_geometry || !sfm::estimateSim3(src, dst, transform)) {
+        if (!untracked.empty()) {
+            slog::out(slog::Tag::Orient, amsg::visual_alignment);
+            return ArcturusAlignment::VisualOnly;
+        }
+        throw std::runtime_error(has_geometry ? amsg::err_arcturus_tracking_alignment_is_degenerate.get()
+            : amsg::err_arcturus_tracking_alignment_requires_noncollinear_camera_positions.get());
+    }
     const auto &anchor = targets.at(registered.front()->name).first;
     transform.R = sfm::mul(anchor.R, registered.front()->pose.R);
     transform.t = anchor.t - sfm::mul(transform.R, src.front()) * transform.scale;
@@ -256,5 +273,6 @@ void align_arcturus_dataset(const std::string &workspace, const std::string &ima
     complete.close();
     if (!complete)
         throw std::runtime_error(amsg::err_cannot_write_arcturus_completion_marker.get());
+    return ArcturusAlignment::Aligned;
 }
 } // namespace sfm

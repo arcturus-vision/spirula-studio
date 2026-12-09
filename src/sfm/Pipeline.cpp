@@ -3089,7 +3089,10 @@ static AutoResult runAutoImpl(SfmConfig& cfg, const AutoInputs& in,
         try {
             std::ostringstream signature;
             signature << std::setprecision(17);
-            for (const auto& [name, target] : read_arcturus_poses(_imagedir)) {
+            std::set<std::string> untracked;
+            const auto targets = read_arcturus_poses(_imagedir, &untracked);
+            if (!untracked.empty()) cfg.tracking_selection = false;
+            for (const auto& [name, target] : targets) {
                 signature << name.size() << ':' << name;
                 for (double v : target.first.R) signature << ' ' << v;
                 signature << ' ' << target.first.t.x << ' ' << target.first.t.y << ' '
