@@ -1173,6 +1173,7 @@ private:
     SfmOptionFilter _detector_filter, _matcher_filter, _mapper_filter;
     // What each input's IMU / GPS holds, read on its own thread and keyed by
     // path, so re-choosing a file already read costs nothing.
+    ArcturusSelection arcturus_selection(size_t i, const TelemetryInfo& info) const;
     mutable TelemetryProbe _telemetry;   // a cache: asking queues the read
     // The input the right-hand column previews: a row of _sources, or of
     // _lidar when `_source_sel_scan`. Kept by path, so a row removed or moved

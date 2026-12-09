@@ -372,7 +372,7 @@ void GuiApp::draw_sensor_toggles(PrepInput& s) {
                     : !fs::is_directory(s.path, ec)))
         return;
     const TelemetryInfo t = _telemetry.get(s.path, s.is_video, _ffmpeg_exe);
-    if (!t.done) {
+    if (!t.done && !t.arcturus) {
         ImGui::SameLine();
         ui::TextDisabled(dmsg::sensors_reading);
         return;

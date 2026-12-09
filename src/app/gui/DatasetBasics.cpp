@@ -209,8 +209,28 @@ void GuiApp::draw_dataset_basics() {
     if (builtin && arcturus) {
         arcturus_logo();
         ImGui::SameLine();
-        ui::Checkbox(spirula::i18n::msg::arcturus::use_dataset_poses, &_sfm_job.tracking_selection);
+        int missing = 0;
+        bool scanning = false;
+        for (size_t i = 0; i < _sources.size(); ++i) {
+            const auto& source = _sources[i];
+            const auto info = _telemetry.get(source.path, source.is_video, _ffmpeg_exe);
+            if (!info.arcturus) continue;
+            scanning |= !info.done;
+            missing += arcturus_selection(i, info).frames_without_poses;
+        }
+        bool enabled = _sfm_job.tracking_selection && !missing && !scanning;
+        ImGui::BeginDisabled(missing || scanning);
+        if (ui::Checkbox(spirula::i18n::msg::arcturus::use_dataset_poses, &enabled))
+            _sfm_job.tracking_selection = enabled;
+        ImGui::EndDisabled();
         ui::help_on_hover(spirula::i18n::msg::arcturus::use_dataset_poses_help);
+        if (missing || scanning) {
+            ImGui::SameLine();
+            ImGui::AlignTextToFramePadding();
+            namespace amsg = spirula::i18n::msg::arcturus;
+            if (scanning) ui::TextDisabled(amsg::estimate_scanning);
+            else ui::TextDisabled(missing == 1 ? amsg::missing_pose : amsg::missing_poses, {missing});
+        }
     }
     ImGui::EndDisabled();
 

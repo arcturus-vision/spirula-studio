@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <functional>
 #include <stdexcept>
 
 namespace fs = std::filesystem;
@@ -29,7 +30,8 @@ bool is_photo(const fs::path& p) {
 #endif
 
 TelemetryInfo probe(const std::string& path, bool is_video, const std::string& ffmpeg,
-                    const std::atomic<bool>& cancel) {
+                    const std::atomic<bool>& cancel,
+                    const std::function<void(const TelemetryInfo&)>& publish) {
     TelemetryInfo out;
     out.video = is_video;
     out.done = true;
@@ -39,6 +41,12 @@ TelemetryInfo probe(const std::string& path, bool is_video, const std::string& f
             sfm::ArcturusCapture capture;
             out.arcturus = sfm::read_arcturus_capture(path, capture, [&] {
                 if (cancel.load()) throw std::runtime_error("cancelled");
+            }, [&](const sfm::ArcturusCapture& first) {
+                TelemetryInfo identified;
+                identified.video = identified.arcturus = true;
+                for (const auto& camera : first.cameras)
+                    identified.arcturus_camera_models.push_back(camera.model);
+                publish(identified);
             });
             if (out.arcturus) {
                 out.arcturus_display_rotations = sfm::video_display_rotations(path);
@@ -73,6 +81,14 @@ TelemetryInfo probe(const std::string& path, bool is_video, const std::string& f
             if (manifest.cameras.empty() || manifest.cameras.size() > 2) continue;
             for (const auto& camera : manifest.cameras)
                 out.arcturus_camera_models.push_back(camera.model);
+            std::set<std::string> untracked;
+            sfm::read_arcturus_poses(base.string(), &untracked);
+            std::set<fs::path> frames;
+            for (const fs::path image : untracked) {
+                // Both eyes share the frame name within each recording.
+                frames.insert(image.parent_path().parent_path() / image.filename());
+            }
+            out.folder_frames_without_poses = static_cast<int>(frames.size());
             out.arcturus = true;
             return out;
         } catch (const std::exception&) {}
@@ -90,6 +106,7 @@ TelemetryInfo probe(const std::string& path, bool is_video, const std::string& f
 #else
     (void)path;
     (void)ffmpeg;
+    (void)publish;
     (void)cancel;
 #endif
     return out;
@@ -122,6 +139,33 @@ TelemetryInfo TelemetryProbe::get(const std::string& path, bool is_video, const 
     return pending;
 }
 
+ArcturusSelection TelemetryProbe::selection(const TelemetryInfo& info, bool keyframes, int limit,
+                                            double fps, double start, double end) {
+    ArcturusSelection result;
+    result.frames_without_poses = info.folder_frames_without_poses;
+#ifdef SS_TOOL_SFM
+    if (!info.arcturus_capture || (keyframes && !info.arcturus_keyframes)) return result;
+    const auto* capture = info.arcturus_capture.get();
+    const SelectionKey key{keyframes, limit, fps, start, end};
+    const auto it = _selections.find(capture);
+    if (it != _selections.end() && it->second.first == key) return it->second.second;
+    try {
+        const auto frames = sfm::select_arcturus_import_frames(
+            *capture, keyframes ? *info.arcturus_keyframes : std::array<std::vector<double>, 2>{},
+            keyframes, limit, fps, start, end);
+        result.pairs = static_cast<int>(frames.size());
+        result.frames_without_poses = static_cast<int>(std::count_if(frames.begin(), frames.end(),
+            [](const sfm::ArcturusFrame& f) { return !f.tracked; }));
+    } catch (const std::exception& e) {
+        result.error = e.what();
+    }
+    _selections[capture] = {key, result};
+#else
+    (void)keyframes; (void)limit; (void)fps; (void)start; (void)end;
+#endif
+    return result;
+}
+
 void TelemetryProbe::run() {
     for (;;) {
         std::string path, ffmpeg;
@@ -135,7 +179,10 @@ void TelemetryProbe::run() {
         }
         // Outside the lock: reading a multi-gigabyte video's sample table is
         // seconds, and the panel asks about every other row while it happens.
-        TelemetryInfo info = probe(path, is_video, ffmpeg, _quit);
+        TelemetryInfo info = probe(path, is_video, ffmpeg, _quit, [&](const TelemetryInfo& identified) {
+            std::lock_guard<std::mutex> lk(_mu);
+            _known[path + "\n" + ffmpeg] = identified;
+        });
         std::lock_guard<std::mutex> lk(_mu);
         _known[path + "\n" + ffmpeg] = std::move(info);
     }

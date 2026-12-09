@@ -452,7 +452,13 @@ int main(int argc, char **argv) {
         std::cout << "Arcturus metadata and alignment unit checks passed\n";
         if (argc == 2) {
             sfm::ArcturusCapture c;
-            require(sfm::read_arcturus_capture(argv[1], c), "not an Arcturus recording");
+            int identified = 0;
+            require(sfm::read_arcturus_capture(argv[1], c, {}, [&](const sfm::ArcturusCapture& first) {
+                require(first.frames.size() == 1 && !first.cameras[0].params.empty(),
+                        "recognize the recording as soon as its calibration is available");
+                ++identified;
+            }), "not an Arcturus recording");
+            require(identified == 1, "identify the recording once");
             auto frames = sfm::select_arcturus_frames(c, std::min(100, (int)c.frames.size()));
             std::cout << "metadata=" << c.frames.size() << " selected=" << frames.size()
                       << " span=" << frames.front().time << ":" << frames.back().time << '\n';

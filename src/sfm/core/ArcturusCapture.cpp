@@ -162,7 +162,8 @@ bool append_arcturus_packet(const std::vector<uint8_t> &bytes, ArcturusCapture &
 }
 
 bool read_arcturus_capture(const std::string &path, ArcturusCapture &capture,
-                           const std::function<void()> &checkpoint) {
+                           const std::function<void()> &checkpoint,
+                           const std::function<void(const ArcturusCapture &)> &on_identified) {
     if (checkpoint) checkpoint();
     capture = {};
     bool identified = false;
@@ -174,6 +175,7 @@ bool read_arcturus_capture(const std::string &path, ArcturusCapture &capture,
             const bool recognized = append_arcturus_packet(bytes, capture);
             if (identified && !recognized)
                 throw std::runtime_error(amsg::err_missing_arcturus_metadata_envelope.get());
+            if (recognized && !identified && on_identified) on_identified(capture);
             identified = identified || recognized;
             return recognized;
         },

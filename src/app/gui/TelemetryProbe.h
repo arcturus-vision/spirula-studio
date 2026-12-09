@@ -29,6 +29,7 @@ struct TelemetryInfo {
     bool done = false;      // false while the read is still queued or running
     bool video = false;
     bool arcturus = false;
+    int folder_frames_without_poses = 0;
     std::shared_ptr<const sfm::ArcturusCapture> arcturus_capture;
     std::shared_ptr<const std::array<std::vector<double>, 2>> arcturus_keyframes;
     std::vector<std::string> arcturus_camera_models;
@@ -46,6 +47,12 @@ struct TelemetryInfo {
     }
 };
 
+struct ArcturusSelection {
+    int pairs = 0;
+    int frames_without_poses = 0;
+    std::string error;
+};
+
 class TelemetryProbe {
 public:
     ~TelemetryProbe();
@@ -53,7 +60,13 @@ public:
     // What is known about `path`, queueing the read on the first call.
     TelemetryInfo get(const std::string& path, bool is_video, const std::string& ffmpeg = "ffmpeg");
 
+    ArcturusSelection selection(const TelemetryInfo& info, bool keyframes, int limit,
+                                double fps, double start, double end);
+
 private:
+    // Only the UI thread queries selections. The probe retains each completed capture.
+    using SelectionKey = std::tuple<bool, int, double, double, double>;
+    std::map<const sfm::ArcturusCapture*, std::pair<SelectionKey, ArcturusSelection>> _selections;
     void run();
 
     std::mutex _mu;

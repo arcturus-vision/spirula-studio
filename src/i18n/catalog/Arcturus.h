@@ -55,6 +55,8 @@ SS_MSG(use_dataset_poses,
     NL("Beeldpaarselectie versnellen met datasetposities"),
     RU("Ускорить отбор пар изображений с помощью поз набора данных"),
     TR("Veri kümesi pozlarıyla görüntü çifti seçimini hızlandır"));
+SS_MSG_EN(missing_pose, "(not available: poses were missing for {0} frame in this dataset)");
+SS_MSG_EN(missing_poses, "(not available: poses were missing for {0} frames in this dataset)");
 SS_MSG(use_dataset_poses_help,
     EN("Uses recorded positions and directions to shortlist pairs. Missing or invalid poses trigger visual search. For pair-selection mode."),
     JA("記録された位置と方向で画像ペアを絞り込みます。姿勢がない場合や無効な場合は画像検索を使用。ペア選択モードに適用。"),

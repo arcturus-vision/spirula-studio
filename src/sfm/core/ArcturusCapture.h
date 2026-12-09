@@ -26,7 +26,8 @@ struct ArcturusCapture {
 
 // False means an ordinary video; malformed identified Arcturus metadata throws.
 bool read_arcturus_capture(const std::string &path, ArcturusCapture &capture,
-                           const std::function<void()> &checkpoint = {});
+                           const std::function<void()> &checkpoint = {},
+                           const std::function<void(const ArcturusCapture &)> &on_identified = {});
 bool append_arcturus_packet(const std::vector<uint8_t> &bytes, ArcturusCapture &capture);
 ArcturusFrame parse_arcturus_frame(const std::string &json);
 std::vector<ArcturusFrame> select_arcturus_frames(const ArcturusCapture &capture, int count);

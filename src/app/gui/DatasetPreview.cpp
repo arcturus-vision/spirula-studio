@@ -2,9 +2,6 @@
 
 #include "app/gui/GuiApp.h"
 #include "i18n/catalog/Arcturus.h"
-#ifdef SS_TOOL_SFM
-#include "sfm/core/ArcturusCapture.h"
-#endif
 
 #include "app/CubeLut.h"
 #include "app/FramePick.h"
@@ -201,6 +198,13 @@ bool GuiApp::run_preview_available() {
            !_dense_preview_error.empty() || _dense_live;
 }
 
+ArcturusSelection GuiApp::arcturus_selection(size_t i, const TelemetryInfo& info) const {
+    const auto& prep = _sfm_job.prep;
+    const auto& source = _sources[i];
+    return _telemetry.selection(info, prep.arcturus_keyframes, prep.max_frames,
+                                input_fps(_sources, prep.video_fps, i), source.clip_start, source.clip_end);
+}
+
 PreviewInput GuiApp::source_preview_input() {
     PreviewInput in;
     if (const int k = selected_scan(); k >= 0) {
@@ -233,22 +237,16 @@ PreviewInput GuiApp::source_preview_input() {
         else in.frame_estimate = spirula::i18n::msg::arcturus::estimate_scanning.get();
         if (t.arcturus) {
             in.tracking = false;
-            in.frame_estimate = spirula::i18n::msg::arcturus::estimate_unavailable.get();
-#ifdef SS_TOOL_SFM
-            if (t.arcturus_capture && (!_sfm_job.prep.arcturus_keyframes || t.arcturus_keyframes)) {
-                try {
-                    const auto frames = sfm::select_arcturus_import_frames(
-                        *t.arcturus_capture,
-                        t.arcturus_keyframes ? *t.arcturus_keyframes : std::array<std::vector<double>, 2>{},
-                        _sfm_job.prep.arcturus_keyframes, _sfm_job.prep.max_frames,
-                        input_fps(_sources, _sfm_job.prep.video_fps, (size_t)i), s.clip_start, s.clip_end);
-                    const int eyes = _sfm_job.prep.arcturus_eye == 0 ? 2 : 1;
-                    in.frame_estimate = i18n::format(
-                        spirula::i18n::msg::arcturus::estimate_frames,
-                        {(int)frames.size(), eyes, (int)frames.size() * eyes});
-                } catch (const std::exception& e) { in.frame_estimate = e.what(); }
+            const auto selected = arcturus_selection((size_t)i, t);
+            if (selected.pairs) {
+                const int eyes = _sfm_job.prep.arcturus_eye == 0 ? 2 : 1;
+                in.frame_estimate = i18n::format(spirula::i18n::msg::arcturus::estimate_frames,
+                                                {selected.pairs, eyes, selected.pairs * eyes});
+            } else if (!selected.error.empty()) {
+                in.frame_estimate = selected.error;
+            } else if (t.done) {
+                in.frame_estimate = spirula::i18n::msg::arcturus::estimate_unavailable.get();
             }
-#endif
             in.kept_fps = input_fps(_sources, _sfm_job.prep.video_fps, (size_t)i);
         }
         if (t.arcturus && !t.arcturus_display_rotations.empty()) {
