@@ -197,7 +197,7 @@ static CameraSetup cameras(const SfmConfig& cfg) {
 }
 
 static std::vector<double> colmap(const CameraSetup& s, size_t i) {
-    double p[12]{};
+    double p[kMaxColmapParams]{};
     const Camera& c = s.cameras.at(s.ids[i]);
     packColmap(c, p);
     return std::vector<double>(p, p + camColmapParams(c.model));

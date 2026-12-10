@@ -406,7 +406,7 @@ static int cmdManifestTest(int, char**) {
         }
         CameraSetup setup = buildCameras(images, feats, cc.camera);
         auto matches = [&](const CameraSetup& s, size_t i, const std::vector<double>& expected) {
-            double p[12]{};
+            double p[kMaxColmapParams]{};
             const Camera& cam = s.cameras.at(s.ids[i]);
             packColmap(cam, p);
             return std::vector<double>(p, p + expected.size()) == expected &&

@@ -159,7 +159,8 @@ inline bool lensParamsFitted(const LensCalibration& l, CamModel model, LensFit& 
     cam.cx = l.cx;
     cam.cy = l.cy;
     const int np = camInfo(model).colmap_params;
-    double x[12];
+    if (np > 12) return false;
+    double x[kMaxColmapParams];
     packColmap(cam, x);
     auto cost = [&](const double* q, std::vector<double>* r) {
         Camera c = cam;
@@ -180,7 +181,7 @@ inline bool lensParamsFitted(const LensCalibration& l, CamModel model, LensFit& 
     for (int it = 0; it < 100; it++) {
         J.assign(r.size() * (size_t)np, 0.0);
         for (int k = 0; k < np; k++) {
-            double q[12];
+            double q[kMaxColmapParams];
             std::copy(x, x + np, q);
             const double h = 1e-6 * std::max(1.0, std::fabs(x[k]));
             q[k] += h;
@@ -216,7 +217,7 @@ inline bool lensParamsFitted(const LensCalibration& l, CamModel model, LensFit& 
                     for (int j = c; j <= np; j++) M[q][j] -= w * M[c][j];
                 }
             }
-            double q[12];
+            double q[kMaxColmapParams];
             for (int a = 0; a < np && ok; a++) q[a] = x[a] + M[a][np] / M[a][a];
             const double fn = ok ? cost(q, nullptr) : f;
             if (ok && fn < f) {
