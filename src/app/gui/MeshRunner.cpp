@@ -263,6 +263,7 @@ void MeshRunner::run(MeshJob job) {
         argv.push_back(std::to_string(job.floater_min_faces));
     }
     if (!job.cull_unseen) argv.push_back("--no-cull-unseen");
+    if (job.smooth_decimate) argv.insert(argv.end(), {"--smooth-decimate", "1"});
     for (const std::string& a : split_args(job.extra_args)) argv.push_back(a);
 #ifdef SS_BACKEND_VULKAN
     if (!job.device_uuid.empty()) {

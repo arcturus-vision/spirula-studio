@@ -42,7 +42,7 @@ void GuiApp::open_dataset(std::string dir, std::string image_dir,
     // whose log is the first thing to read if the result seems wrong.
     if (dir != _cfg.data && !keep_log) clear_log();
     // Another dataset's region choice and resume target mean nothing here.
-    if (dir != _cfg.data) { _cfg.roi_region.clear(); _cfg.resume.clear(); }
+    if (dir != _cfg.data) { _cfg.roi_region.clear(); _cfg.resume.clear(); _av_auto.touched = false; }
     if (fs::exists(fs::path(dir) / "scene.xrSceneTransform.json")) {
         _cfg.scene_center = "none";
         _cfg.relative_scale = 1.0f;
@@ -73,6 +73,8 @@ void GuiApp::open_dataset(std::string dir, std::string image_dir,
     _cfg.image_dir = !image_dir.empty() ? image_dir : _defaults.image_dir;
     _cfg.mask_dir = !mask_dir.empty() ? mask_dir : _defaults.mask_dir;
     _cfg.flip_mask = mask_flipped;
+    _av_auto.arcturus = is_arcturus_dataset(dir, _cfg.image_dir);
+    if (!_av_auto.touched) _av_auto.mesh = _av_auto.decimate = _av_auto.arcturus;
     // Output defaults to beside the dataset, not a CWD-relative "outputs" that
     // a desktop launch hides. Follows the dataset unless the user changed it.
     if (_cfg.output_dir_prefix == "outputs" ||

@@ -291,6 +291,17 @@ bool finish_mesh(Mesh& mesh, OccupancyEvaluator& ev, MeshProgress& prog,
                   {mlog::num(secs_since(tcl), 2)});
   }
 
+    // ---- 7a1. smooth and decimate to a face budget, before repair and colour ----
+    if (cfg.smooth_decimate) {
+        prog.enter(MeshPhase::Quality);
+        auto ts = Clock::now();
+        smooth_decimate(mesh, cfg);
+        stage_check("smooth");
+        if (cfg.verbose)
+            mlog::out(mlog::Stage::Quality, mmsg::seconds,
+                      {mlog::num(secs_since(ts), 2)});
+    }
+
     prog.faces((double)mesh.F.size());
     // ---- 7a2. valence flips + tangential relaxation ----
     if (cfg.quality_iters > 0) {

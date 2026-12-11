@@ -118,6 +118,7 @@ struct MergeLimits {
     std::vector<float> tol, max_edge;
     std::vector<std::array<float,3>> rgb;
     float color_tol = 0.0f;
+    long target_faces = 0;   // > 0: merge, cheapest first, down to this many faces
 };
 
 // Each vertex's position along a Morton curve over the vertices' box.
@@ -230,6 +231,43 @@ bool extract_tsdf(OccupancyEvaluator& ev, const CameraParams& cams, int num_came
 // ends' limits; with `quadrics`, against the mesh the pass started from.
 void merge_vertices(Mesh& mesh, MergeLimits lim, float max_flip_deg,
                     bool quadrics, bool verbose, int num_threads);
+
+// ---------------------------------------------------------------------------
+// Smoothing and decimation to a face budget (MeshSmooth.cpp, docs/notes/mesh-smooth.md)
+// ---------------------------------------------------------------------------
+
+// Bilateral normal filtering, then vertices moved onto the filtered normals'
+// planes; `sigma_s_edges` is the spatial width in mean edge lengths.
+struct BilateralParams {
+    int rounds, normal_iters, vertex_iters;
+    float sigma_r, sigma_s_edges;
+};
+// Boundary vertices stay put.
+void bilateral_smooth(Mesh& mesh, const BilateralParams& p, int num_threads);
+
+// Drops connected parts whose area is under `ratio` of the largest part's.
+void remove_small_parts(Mesh& mesh, float ratio, bool verbose);
+
+// Collapses edges, lowest quadric error first, until `target_faces` remain.
+void decimate_to(Mesh& mesh, long target_faces, float max_flip_deg, bool verbose,
+                 int num_threads);
+
+// Closest points on a fixed copy of a surface.
+class SurfaceIndex {
+public:
+    explicit SurfaceIndex(const Mesh& surface);
+    // The closest point to `p`; false only when the surface is empty.
+    bool closest(const std::array<float,3>& p, float radius, std::array<float,3>& q) const;
+    // Pulls every vertex further than `max_dist` back to that distance; returns how many.
+    long clamp(Mesh& mesh, float max_dist, int num_threads) const;
+private:
+    Mesh ref_;
+    FaceBVH bvh_;
+};
+
+// The whole pass: small parts, a pre-decimation, strong smoothing, the clamp,
+// QEM to `cfg.target_triangles`, light smoothing and the clamp again.
+void smooth_decimate(Mesh& mesh, const MeshingConfig& cfg);
 
 // ---------------------------------------------------------------------------
 // Cleanup (MeshCleanup.cpp, MeshHoles.cpp)

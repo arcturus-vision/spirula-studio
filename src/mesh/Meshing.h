@@ -18,6 +18,7 @@
 
 #include "mesh/MeshExport.h"   // MeshColorMode + format helpers
 #include "mesh/MeshProgress.h"
+#include "mesh/MeshSmoothDefaults.h"
 
 namespace meshing {
 
@@ -65,6 +66,12 @@ struct MeshingConfig {
     // (improves triangle angles/valences without moving the surface to first
     // order). <=0 disables.
     int   quality_iters = 3;
+
+    // --- smooth and decimate (MeshSmooth.cpp): flat walls at a face budget ---
+    bool  smooth_decimate = false;
+    int   target_triangles = kSmoothTargetTriangles;
+    float smooth_clamp = kSmoothClampMm / 1000.0f;   // world units a vertex may drift
+    float smooth_min_part_area = 0.002f;       // of the largest part's area
 
     // --- rasterize-and-sample occupancy/color (dataset path) ---
     // When camera intrinsics are supplied, occupancy/color come from rendering

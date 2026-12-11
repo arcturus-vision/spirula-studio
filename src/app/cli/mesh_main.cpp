@@ -263,6 +263,12 @@ void print_help(const char* argv0) {
              {(double)d.m.degenerate_angle_deg});
     help_row("--quality-iters <n>", mmsg::help_quality_iters,
              {d.m.quality_iters});
+    help_row("--smooth-decimate <0|1>", mmsg::help_smooth_decimate,
+             {(int)d.m.smooth_decimate});
+    help_row("--target-triangles <n>", mmsg::help_target_triangles,
+             {d.m.target_triangles});
+    help_row("--smooth-clamp-mm <mm>", mmsg::help_smooth_clamp_mm,
+             {(double)(d.m.smooth_clamp * 1000.0f)});
     help_row("--check <0|1|2>", mmsg::help_check, {d.m.check});
     help_row("--progress-dir <dir>", mmsg::help_progress_dir);
     help_row("--quiet", mmsg::help_quiet);
@@ -342,6 +348,9 @@ Options parse_args(int argc, char** argv) {
         else if (key == "fill_hole_max_edges") o.m.fill_hole_max_edges = parse_i(key, next());
         else if (key == "degenerate_angle_deg") o.m.degenerate_angle_deg = parse_f(key, next());
         else if (key == "quality_iters")   o.m.quality_iters = parse_i(key, next());
+        else if (key == "smooth_decimate") o.m.smooth_decimate = parse_i(key, next()) != 0;
+        else if (key == "target_triangles") o.m.target_triangles = parse_i(key, next());
+        else if (key == "smooth_clamp_mm") o.m.smooth_clamp = parse_f(key, next()) / 1000.0f;
         else if (key == "check")           o.m.check = parse_i(key, next());
         else if (key == "progress_dir")    o.progress_dir = next();
         else if (key == "quiet")           o.m.verbose = false;

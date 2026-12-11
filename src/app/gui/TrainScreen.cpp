@@ -727,6 +727,9 @@ void GuiApp::draw_basic_options() {
                  {"none", "noise", "pseudorandom", "random"});
     draw_background_warning();
 
+    ImGui::Spacing();
+    draw_arcturus_auto_mesh();
+
     draw_dataset_aux(w);
 }
 

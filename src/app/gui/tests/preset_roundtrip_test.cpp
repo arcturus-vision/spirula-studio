@@ -361,6 +361,9 @@ static void test_mesh_preset() {
     p.job.quiet = true;
     p.job.floater_min_faces = 50;
     p.job.cull_unseen = false;
+    p.job.smooth_decimate = true;
+    p.job.target_triangles = 50000;
+    p.job.smooth_clamp_mm = 8.0f;
     p.job.tsdf = true;
     p.job.extra_args = "--verbose";
     // What the preset must NOT carry.
@@ -387,6 +390,9 @@ static void test_mesh_preset() {
     CHECK_EQ(back.job.quality_iters, p.job.quality_iters);
     CHECK_EQ(back.job.floater_min_faces, p.job.floater_min_faces);
     CHECK_EQ(back.job.cull_unseen, p.job.cull_unseen);
+    CHECK_EQ(back.job.smooth_decimate, p.job.smooth_decimate);
+    CHECK_EQ(back.job.target_triangles, p.job.target_triangles);
+    CHECK_EQ(back.job.smooth_clamp_mm, p.job.smooth_clamp_mm);
     CHECK_EQ(back.job.tsdf_voxel, p.job.tsdf_voxel);
     CHECK_EQ(back.job.num_threads, p.job.num_threads);
     CHECK_EQ(back.job.data_format, p.job.data_format);

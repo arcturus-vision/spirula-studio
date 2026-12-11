@@ -1,4 +1,5 @@
 #include "app/gui/GuiApp.h"
+#include "app/gui/ArcturusLogo.h"
 #include "app/gui/GuiAppShared.h"
 #include "app/gui/OptionSearch.h"
 #include "app/gui/Ui.h"
@@ -200,6 +201,11 @@ void GuiApp::draw_mesh_options() {
     if (job.use_data && filter.show(Cleanup, Advanced, "no-cull-unseen", msg::mesh_cull_unseen, &opt::cull_help)) {
         ui::Checkbox(msg::mesh_cull_unseen, &job.cull_unseen);
         ui::help_on_hover(opt::cull_help);
+    }
+    if (filter.show(Cleanup, Basic, "smooth-decimate", msg::mesh_smooth_decimate, &opt::smooth_decimate_help)) {
+        if (_av_auto.arcturus && arcturus_logo()) ImGui::SameLine();
+        ui::Checkbox(msg::mesh_smooth_decimate, &job.smooth_decimate);
+        ui::help_on_hover(opt::smooth_decimate_help);
     }
     numbers(Cleanup);
     const char* color_flags[] = {"color none", "color vertex", "color texture"};

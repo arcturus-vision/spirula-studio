@@ -607,6 +607,7 @@ void GuiApp::frame() {
                     ? i18n::format(tmsg::finish_cmd_trained,
                                    {fs::absolute(s->out_dir, ec).u8string()})
                     : i18n::format(tmsg::finish_cmd_failed, {_runner.error()}));
+            if (ph == TrainRunner::Phase::Done) start_arcturus_mesh(s->out_dir.u8string());
         }
     }
 

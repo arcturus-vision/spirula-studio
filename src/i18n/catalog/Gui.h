@@ -7548,6 +7548,21 @@ SS_MSG(mesh_cull_unseen,
     RU("Убрать участки, которых не видела ни одна фотография"),
     TR("Hiçbir fotoğrafın görmediği parçaları kaldır"));
 
+SS_MSG(mesh_smooth_decimate,
+    EN("Smooth & decimate"),
+    JA("平滑化して軽量化"),
+    ZH_HANS("平滑并精简"),
+    ZH_HANT("平滑並精簡"),
+    KO("평활화 및 간소화"),
+    DE("Glätten & reduzieren"),
+    FR("Lisser et alléger"),
+    ES("Suavizar y simplificar"),
+    PT("Suavizar e simplificar"),
+    IT("Leviga e semplifica"),
+    NL("Egaliseren en vereenvoudigen"),
+    RU("Сгладить и упростить"),
+    TR("Yumuşat ve sadeleştir"));
+
 SS_MSG(mesh_extra_args,
     EN("Extra arguments"),
     JA("追加の引数"),

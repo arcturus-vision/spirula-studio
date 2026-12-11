@@ -1,5 +1,7 @@
 #pragma once
 
+#include "mesh/MeshSmoothDefaults.h"
+
 // Numeric controls shared by the editor, preset codec and child command.
 #define SS_MESH_NUMERIC_FIELDS(X) \
     X(float, tsdf_voxel, "tsdf-voxel", 0, Surface, Expert, tsdf_voxel_help, tsdf) \
@@ -20,6 +22,8 @@
     X(int, fill_hole_max_edges, "fill-hole-max-edges", 20, Cleanup, Advanced, fill_hole_max_edges_help, true) \
     X(float, degenerate_angle_deg, "degenerate-angle-deg", 15, Cleanup, Expert, degenerate_angle_deg_help, true) \
     X(int, quality_iters, "quality-iters", 3, Cleanup, Advanced, quality_iters_help, true) \
+    X(int, target_triangles, "target-triangles", meshing::kSmoothTargetTriangles, Cleanup, Basic, target_triangles_help, job.smooth_decimate) \
+    X(float, smooth_clamp_mm, "smooth-clamp-mm", meshing::kSmoothClampMm, Cleanup, Expert, smooth_clamp_mm_help, job.smooth_decimate) \
     X(int, tex_gutter_px, "tex-gutter-px", 4, Texture, Expert, tex_gutter_px_help, textured) \
     X(float, chart_angle_deg, "chart-angle-deg", 60, Texture, Expert, chart_angle_deg_help, textured) \
     X(int, check, "check", 0, Runtime, Expert, check_help, true)

@@ -45,6 +45,16 @@ constexpr int kMergeBlock = 1 << 15;
 // the crossing test.
 constexpr float kFanFlatCos = 0.86602540f;
 
+// A face budget is met in rounds of one phase each. A round's error cap admits
+// as many edges as faces still to go (at least kTargetMinPick, doubled per idle
+// round); the block budgets stop the overshoot.
+constexpr int kTargetRounds = 60;
+constexpr int kTargetIdleRounds = 4;
+constexpr long kTargetMinPick = 256;
+// Shape 4 sqrt3 area / sum of squared edges: 1 equilateral, 0 a needle. A
+// budgeted collapse may not leave a face under this unless it already was.
+constexpr float kTargetMinShape = 0.2f;
+
 // Collapses edges, lowest error first, while the surface moves less than both
 // ends' limits. Blocks of kMergeBlock vertices run in parallel, so the outcome
 // does not depend on thread count (docs/notes/mesh-merge.md).
@@ -53,6 +63,8 @@ void merge_vertices(Mesh& mesh, MergeLimits lim, float max_flip_deg,
     const int nv = (int)mesh.V.size();
     const long nf = (long)mesh.F.size();
     if (nv == 0 || lim.tol.size() != (size_t)nv) return;
+    const bool targeted = lim.target_faces > 0;
+    if (targeted) quadrics = true;
 #ifdef _OPENMP
     if (num_threads > 0) omp_set_num_threads(num_threads);
 #else
@@ -174,6 +186,18 @@ void merge_vertices(Mesh& mesh, MergeLimits lim, float max_flip_deg,
     };
     auto geom_ok = [&](int u, int v, const float* np) -> bool {
         if (cos_flip <= -1.0f) return true;
+        // With a budget, a face already turned against its fan may turn back:
+        // a fold is one plane both ways, so QEM takes it first.
+        float mean[3] = {0.0f, 0.0f, 0.0f};
+        if (targeted)
+            for (int c : {u, v})
+                for (int t : vt[c]) {
+                    if (!talive[t]) continue;
+                    float n[3];
+                    tri_normal(V[F[t][0]].data(), V[F[t][1]].data(), V[F[t][2]].data(),
+                               n[0], n[1], n[2]);
+                    for (int a = 0; a < 3; ++a) mean[a] += n[a];
+                }
         for (int pass = 0; pass < 2; ++pass) {
             int center = pass == 0 ? u : v;                 // the vertex moving to np
             for (int t : vt[center]) {
@@ -191,10 +215,45 @@ void merge_vertices(Mesh& mesh, MergeLimits lim, float max_flip_deg,
                 float lo = std::sqrt(ox*ox+oy*oy+oz*oz);
                 float ln = std::sqrt(nx*nx+ny*ny+nz*nz);
                 if (ln < 1e-12f) return false;              // collapse -> degenerate
+                if (targeted && ox*mean[0] + oy*mean[1] + oz*mean[2] < 0.0f) {
+                    if (nx*mean[0] + ny*mean[1] + nz*mean[2] < 0.0f) return false;
+                    continue;
+                }
                 if (lo > 1e-12f &&
                     (ox*nx + oy*ny + oz*nz) / (lo*ln) < cos_flip) return false;  // fold
             }
         }
+        return true;
+    };
+
+    auto shape = [](const float* a, const float* b, const float* c) {
+        float n[3], s2 = 0.0f;
+        const float e1[3] = {b[0]-a[0], b[1]-a[1], b[2]-a[2]};
+        const float e2[3] = {c[0]-a[0], c[1]-a[1], c[2]-a[2]};
+        n[0] = e1[1]*e2[2] - e1[2]*e2[1]; n[1] = e1[2]*e2[0] - e1[0]*e2[2];
+        n[2] = e1[0]*e2[1] - e1[1]*e2[0];
+        for (int k = 0; k < 3; ++k) {
+            const float* p = k == 0 ? a : k == 1 ? b : c;
+            const float* q = k == 0 ? b : k == 1 ? c : a;
+            s2 += (q[0]-p[0])*(q[0]-p[0]) + (q[1]-p[1])*(q[1]-p[1]) + (q[2]-p[2])*(q[2]-p[2]);
+        }
+        const float l = std::sqrt(n[0]*n[0] + n[1]*n[1] + n[2]*n[2]);
+        return s2 > 0.0f ? 3.4641016f * l / s2 : 0.0f;   // 4 sqrt3 * (l / 2)
+    };
+    auto shape_ok = [&](int u, int v, const float* np) {
+        for (int c : {u, v})
+            for (int t : vt[c]) {
+                if (!talive[t]) continue;
+                const auto& f = F[t];
+                const bool hu = f[0] == u || f[1] == u || f[2] == u;
+                if (hu && (f[0] == v || f[1] == v || f[2] == v)) continue;
+                const float* q[3];
+                for (int k = 0; k < 3; ++k) q[k] = f[k] == c ? np : V[f[k]].data();
+                const float after = shape(q[0], q[1], q[2]);
+                if (after < kTargetMinShape &&
+                    after < shape(V[f[0]].data(), V[f[1]].data(), V[f[2]].data()))
+                    return false;
+            }
         return true;
     };
 
@@ -306,10 +365,38 @@ void merge_vertices(Mesh& mesh, MergeLimits lim, float max_flip_deg,
         return w > 0.0 ? (float)std::sqrt(e2 / w) : 0.0f;
     };
 
-    // k = 0: u's position, 1: v's, 2: the midpoint
+    // The quadric's minimum, when it is well posed and within an edge of the
+    // midpoint; a flat or straight patch has none.
+    auto optimal = [&](int u, int v, float* p) {
+        double q[10];
+        for (int i = 0; i < 10; ++i) q[i] = Q[u][i] + Q[v][i];
+        const double c00 = q[4]*q[7] - q[5]*q[5], c01 = q[2]*q[5] - q[1]*q[7];
+        const double c02 = q[1]*q[5] - q[2]*q[4], c11 = q[0]*q[7] - q[2]*q[2];
+        const double c12 = q[1]*q[2] - q[0]*q[5], c22 = q[0]*q[4] - q[1]*q[1];
+        const double det = q[0]*c00 + q[1]*c01 + q[2]*c02;
+        const double tr = q[0] + q[4] + q[7];
+        if (!(std::abs(det) > 1e-6 * tr * tr * tr)) return false;
+        const double r[3] = {-q[3], -q[6], -q[8]};
+        const double x[3] = {(c00*r[0] + c01*r[1] + c02*r[2]) / det,
+                             (c01*r[0] + c11*r[1] + c12*r[2]) / det,
+                             (c02*r[0] + c12*r[1] + c22*r[2]) / det};
+        double len2 = 0.0, off2 = 0.0;
+        for (int a = 0; a < 3; ++a) {
+            const double e = (double)V[u][a] - V[v][a];
+            const double o = x[a] - 0.5 * ((double)V[u][a] + V[v][a]);
+            len2 += e * e;
+            off2 += o * o;
+        }
+        if (!(off2 <= len2)) return false;
+        for (int a = 0; a < 3; ++a) p[a] = (float)x[a];
+        return true;
+    };
+    // k = 0: u's position, 1: v's, 2: the midpoint, 3: the quadric's minimum
     auto position = [&](int u, int v, int k, float* p) {
+        if (k == 3) return optimal(u, v, p);
         for (int a = 0; a < 3; ++a)
             p[a] = k == 0 ? V[u][a] : k == 1 ? V[v][a] : 0.5f * (V[u][a] + V[v][a]);
+        return true;
     };
     auto within_cap = [&](int u, int v, const float* p, float cap) {
         for (int c : {u, v})
@@ -330,19 +417,21 @@ void merge_vertices(Mesh& mesh, MergeLimits lim, float max_flip_deg,
         return true;
     };
 
-    // Lowest-error position whose error and new edges fit the limits: k and
-    // its error, or k = -1.
-    auto best_collapse = [&](int u, int v, float& err, std::vector<Plane>& planes) {
+    // Lowest-error position whose error (also under `tol_cap`) and new edges
+    // fit the limits: k and its error, or k = -1.
+    auto best_collapse = [&](int u, int v, float& err, std::vector<Plane>& planes,
+                             float tol_cap) {
         if (!colors_ok(u, v)) return -1;
-        const float tol = std::min(lim.tol[u], lim.tol[v]);
+        const float tol = std::min({lim.tol[u], lim.tol[v], tol_cap});
         const float cap = std::min(lim.max_edge[u], lim.max_edge[v]);
         int best = -1;
         err = 0.0f;
         if (!quadrics) gather_planes(u, v, planes);
-        for (int k : {2, 0, 1}) {
+        for (int k : {3, 2, 0, 1}) {
+            if (k == 3 && !targeted) continue;
             float p[3];
-            position(u, v, k, p);
-            if (!within_cap(u, v, p, cap)) continue;
+            if (!position(u, v, k, p) || !within_cap(u, v, p, cap)) continue;
+            if (targeted && !shape_ok(u, v, p)) continue;
             const float e = quadrics ? quadric_error(u, v, p) : plane_error(planes, p);
             if (e <= tol && (best < 0 || e < 0.99f * err)) { best = k; err = e; }
         }
@@ -359,17 +448,23 @@ void merge_vertices(Mesh& mesh, MergeLimits lim, float max_flip_deg,
     struct Later {
         bool operator()(const Item& a, const Item& b) const { return a.pri > b.pri; }
     };
-    long total_collapses = 0;
-    for (int phase = 0; phase < 2; ++phase) {
-        const int shift = phase ? kMergeBlock / 2 : 0;
+    auto shift_of = [](int phase) { return phase ? kMergeBlock / 2 : 0; };
+    auto num_blocks = [&](int phase) { return (nv + shift_of(phase)) / kMergeBlock + 1; };
+    // One phase at error cap `tol_cap`; with `budget`, each block stops once it
+    // has removed its share of faces. Adds the faces removed to `removed`.
+    auto run_phase = [&](int phase, float tol_cap, const std::vector<long>* budget,
+                         long& removed) {
+        const int shift = shift_of(phase);
         auto block_of = [&](int v) { return (rank[v] + shift) / kMergeBlock; };
-        const int nblocks = (nv + shift) / kMergeBlock + 1;
+        const int nblocks = num_blocks(phase);
         std::vector<std::vector<int>> members(nblocks);
         for (int v = 0; v < nv; ++v) if (valive[v]) members[block_of(v)].push_back(v);
 
-        long phase_collapses = 0;
-        #pragma omp parallel for schedule(dynamic, 1) reduction(+:phase_collapses)
+        long phase_collapses = 0, phase_removed = 0;
+        #pragma omp parallel for schedule(dynamic, 1) reduction(+:phase_collapses, phase_removed)
         for (int bi = 0; bi < nblocks; ++bi) {
+            long left = budget ? (*budget)[bi] : std::numeric_limits<long>::max();
+            if (left <= 0) continue;
             auto inside = [&](int x) { return block_of(x) == bi; };
             auto interior = [&](int u, int v) {
                 for (int c : {u, v}) {
@@ -379,26 +474,11 @@ void merge_vertices(Mesh& mesh, MergeLimits lim, float max_flip_deg,
                 return true;
             };
             std::vector<Plane> planes;
-            std::vector<std::array<int,3>> reshaped, around;
+            std::vector<std::array<int,3>> reshaped, around, before;
             std::vector<int> ring, ids;
-            auto crosses_nearby = [&](int u, int v, const float* np) {
-                reshaped.clear();
-                around.clear();
+            // Faces near u and v but not on them.
+            auto ring_faces = [&](int u, int v) {
                 ring.clear();
-                for (int c : {u, v})
-                    for (int t : vt[c]) {
-                        if (!talive[t]) continue;
-                        std::array<int,3> f = F[t];
-                        const bool hu = f[0] == u || f[1] == u || f[2] == u;
-                        if (c == v && hu) continue;
-                        if (hu && (f[0] == v || f[1] == v || f[2] == v)) continue;
-                        around.push_back(f);   // the fan as it was
-                        for (int& w : f) if (w == u || w == v) w = -1;
-                        reshaped.push_back(f);
-                    }
-                const std::array<float,3> m = {np[0], np[1], np[2]};
-                auto pt = [&](int w) -> const std::array<float,3>& { return w < 0 ? m : V[w]; };
-                if (nearly_flat(pt, reshaped, around, kFanFlatCos)) return false;
                 // Another block may be editing the faces of a vertex outside this
                 // one; a vertex next to this block cannot move during the phase.
                 for (int c : {u, v})
@@ -421,13 +501,44 @@ void merge_vertices(Mesh& mesh, MergeLimits lim, float max_flip_deg,
                         continue;
                     around.push_back(g);
                 }
+            };
+            auto crosses_nearby = [&](int u, int v, const float* np) {
+                reshaped.clear();
+                around.clear();
+                for (int c : {u, v})
+                    for (int t : vt[c]) {
+                        if (!talive[t]) continue;
+                        std::array<int,3> f = F[t];
+                        const bool hu = f[0] == u || f[1] == u || f[2] == u;
+                        if (c == v && hu) continue;
+                        if (hu && (f[0] == v || f[1] == v || f[2] == v)) continue;
+                        around.push_back(f);   // the fan as it was
+                        for (int& w : f) if (w == u || w == v) w = -1;
+                        reshaped.push_back(f);
+                    }
+                const std::array<float,3> m = {np[0], np[1], np[2]};
+                auto pt = [&](int w) -> const std::array<float,3>& { return w < 0 ? m : V[w]; };
+                if (nearly_flat(pt, reshaped, around, kFanFlatCos)) return false;
+                ring_faces(u, v);
                 return !nearly_flat(pt, reshaped, around) && faces_cross(pt, reshaped, around);
+            };
+            // True when the faces on u and v already cross their surroundings.
+            auto fan_crossed = [&](int u, int v) {
+                before.clear();
+                for (int c : {u, v})
+                    for (int t : vt[c])
+                        if (talive[t] && (c == u || !(F[t][0] == u || F[t][1] == u || F[t][2] == u)))
+                            before.push_back(F[t]);
+                if (before.size() > 64) return false;
+                ring_faces(u, v);
+                auto at = [&](int w) -> const std::array<float,3>& { return V[w]; };
+                return faces_cross(at, before, around);
             };
             std::priority_queue<Item, std::vector<Item>, Later> heap;
             auto push = [&](int u, int v) {
                 if (!inside(u) || !inside(v)) return;
                 float err;
-                const int k = best_collapse(u, v, err, planes);
+                const int k = best_collapse(u, v, err, planes, tol_cap);
                 if (k < 0) return;
                 const float len = std::sqrt(
                     (V[u][0]-V[v][0])*(V[u][0]-V[v][0]) + (V[u][1]-V[v][1])*(V[u][1]-V[v][1]) +
@@ -436,16 +547,20 @@ void merge_vertices(Mesh& mesh, MergeLimits lim, float max_flip_deg,
             };
             for (int u : members[bi])
                 for (int w : adj[u]) if (w > u) push(u, w);
-            while (!heap.empty()) {
+            while (!heap.empty() && left > 0) {
                 const Item it = heap.top();
                 heap.pop();
                 const int u = it.u, v = it.v;
                 if (!valive[u] || !valive[v] || stamp[u] != it.su || stamp[v] != it.sv) continue;
                 if (adj[u].find(v) == adj[u].end() || !interior(u, v)) continue;
                 float np[3];
-                position(u, v, it.k, np);
-                if (!within_cap(u, v, np, std::min(lim.max_edge[u], lim.max_edge[v])) ||
-                    !link_ok(u, v) || !geom_ok(u, v, np) || crosses_nearby(u, v, np)) continue;
+                if (!position(u, v, it.k, np) ||
+                    !within_cap(u, v, np, std::min(lim.max_edge[u], lim.max_edge[v])) ||
+                    !link_ok(u, v))
+                    continue;
+                if ((targeted && !shape_ok(u, v, np)) || !geom_ok(u, v, np)) continue;
+                // with a budget, a fan that already crossed its surroundings may still go
+                if (crosses_nearby(u, v, np) && !(targeted && fan_crossed(u, v))) continue;
 
                 // collapse v -> u
                 V[u][0] = np[0]; V[u][1] = np[1]; V[u][2] = np[2];
@@ -466,7 +581,7 @@ void merge_vertices(Mesh& mesh, MergeLimits lim, float max_flip_deg,
                     if (!talive[t]) continue;
                     auto& f = F[t];
                     for (int k=0;k<3;k++) if (f[k]==v) f[k]=u;
-                    if (f[0]==f[1] || f[1]==f[2] || f[0]==f[2]) talive[t] = 0;
+                    if (f[0]==f[1] || f[1]==f[2] || f[0]==f[2]) { talive[t] = 0; --left; ++phase_removed; }
                     else vt[u].insert(t);
                 }
                 for (int w : adj[v]) {
@@ -480,7 +595,75 @@ void merge_vertices(Mesh& mesh, MergeLimits lim, float max_flip_deg,
                 for (int w : adj[u]) push(u, w);
             }
         }
-        total_collapses += phase_collapses;
+        removed += phase_removed;
+        return phase_collapses;
+    };
+
+    long total_collapses = 0, removed = 0;
+    if (!targeted) {
+        for (int phase = 0; phase < 2; ++phase)
+            total_collapses += run_phase(phase, std::numeric_limits<float>::infinity(),
+                                         nullptr, removed);
+    } else {
+        long faces = 0;
+        for (long t = 0; t < nf; ++t) faces += talive[t];
+        struct Edge { int u, v; float err; };
+        std::vector<Edge> edges;
+        int idle = 0;
+        // Rounds alternate the block cuts. Each takes a global error cap from
+        // the current edges, so flat regions go first wherever they are.
+        for (int round = 0; round < kTargetRounds && faces > lim.target_faces &&
+                            idle < kTargetIdleRounds;
+             ++round) {
+            edges.clear();
+            #pragma omp parallel
+            {
+                std::vector<Edge> mine;
+                std::vector<Plane> planes;
+                #pragma omp for schedule(dynamic, 4096) nowait
+                for (int u = 0; u < nv; ++u) {
+                    if (!valive[u]) continue;
+                    for (int w : adj[u]) {
+                        if (w <= u || !valive[w]) continue;
+                        float err;
+                        if (best_collapse(u, w, err, planes,
+                                          std::numeric_limits<float>::infinity()) >= 0)
+                            mine.push_back({u, w, err});
+                    }
+                }
+                #pragma omp critical
+                edges.insert(edges.end(), mine.begin(), mine.end());
+            }
+            if (edges.empty()) break;
+            const long need = faces - lim.target_faces;
+            const size_t pick = std::min(edges.size() - 1,
+                                         (size_t)std::max(need, kTargetMinPick) << idle);
+            std::nth_element(edges.begin(), edges.begin() + pick, edges.end(),
+                             [](const Edge& a, const Edge& b) { return a.err < b.err; });
+            const float tol_cap = edges[pick].err;
+            const int phase = round & 1;
+            const int shift = shift_of(phase);
+            std::vector<long> budget(num_blocks(phase), 0);
+            long candidates = 0;
+            for (const Edge& e : edges) {
+                const int b = (rank[e.u] + shift) / kMergeBlock;
+                if (e.err <= tol_cap && b == (rank[e.v] + shift) / kMergeBlock) {
+                    ++budget[b];
+                    ++candidates;
+                }
+            }
+            if (candidates == 0) {
+                ++idle;
+                continue;
+            }
+            for (long& b : budget)
+                b = (long)(((int64_t)b * need + candidates - 1) / candidates);
+            long got = 0;
+            total_collapses += run_phase(phase, tol_cap, &budget, got);
+            faces -= got;
+            removed += got;
+            idle = got > 0 ? 0 : idle + 1;
+        }
     }
 
     // ---- compact ----

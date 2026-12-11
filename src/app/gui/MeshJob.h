@@ -57,6 +57,7 @@ struct MeshJob {
     float merge_factor = 1.0f;
     int floater_min_faces = 10;
     bool cull_unseen = true;
+    bool smooth_decimate = false;     // --smooth-decimate: flat walls at target_triangles
     std::string extra_args;            // appended verbatim
 
     // The file the preview should open when the run finishes: the richest of

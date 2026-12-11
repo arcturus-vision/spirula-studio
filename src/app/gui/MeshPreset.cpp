@@ -24,6 +24,7 @@ namespace {
     X("merge_factor",      merge_factor)                                      \
     X("floater_min_faces", floater_min_faces)                                 \
     X("cull_unseen",       cull_unseen)                                       \
+    X("smooth_decimate",   smooth_decimate)                                   \
     X("extra_args",        extra_args)                                        \
     /* end */
 
@@ -56,6 +57,8 @@ void sanitize_mesh_job(MeshJob& job) {
     job.iso = std::max(0.0f, job.iso);
     job.bisection_iters = std::clamp(job.bisection_iters, 0, 32);
     job.quality_iters = std::clamp(job.quality_iters, 0, 32);
+    job.target_triangles = std::clamp(job.target_triangles, 1000, 100000000);
+    job.smooth_clamp_mm = std::max(0.0f, job.smooth_clamp_mm);
     job.floater_min_faces = std::clamp(job.floater_min_faces, 0, 10000000);
     job.merge_factor = std::clamp(job.merge_factor, 0.0f, 16.0f);
 

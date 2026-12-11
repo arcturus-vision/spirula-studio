@@ -6,6 +6,7 @@
 
 #include "backend/api/BackendRuntime.h"
 #include "config/TrainConfig.h"
+#include "app/gui/ArcturusAutoMesh.h"
 #include "app/gui/BatchProcess.h"
 #include "app/gui/ColmapRunner.h"
 #include "app/gui/CommandPalette.h"
@@ -695,6 +696,10 @@ private:
     // the picker, the drop handler and the "mesh this run" shortcut.
     void set_mesh_source(const std::string& path);
     void start_meshing();
+    // The Arcturus collision mesh (ArcturusAutoMesh.cpp): its two Trainer
+    // toggles, and the run started when training finishes.
+    void draw_arcturus_auto_mesh();
+    void start_arcturus_mesh(const std::string& out_dir);
     // LiDAR scans on the dataset screen (LidarSources.cpp): rows laid out as
     // the inputs' above them, and the switches a run with them has.
     void draw_lidar_rows(float path_w, bool one_line);
@@ -1023,6 +1028,7 @@ private:
     // the result, _compare holding the surface and the splats it came from.
     MeshRunner _mesh;
     MeshJob _mesh_job;
+    ArcturusAutoMesh _av_auto;
     MeshMonitor _mesh_monitor;
     std::string _mesh_search;
     int _mesh_tier = 0;
