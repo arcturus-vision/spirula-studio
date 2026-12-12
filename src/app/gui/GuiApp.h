@@ -463,6 +463,7 @@ private:
     void open_desktop_upload(const std::string &id);
     void draw_desktop_send_controls(bool in_panel = false);
     bool desktop_ready() const;
+    std::filesystem::path saved_training_model();
     std::filesystem::path desktop_saved_model();
     std::string desktop_view_transform(const std::filesystem::path &model);
     void draw_review_send(const DesktopInbox::Job &job, bool allow_send);
@@ -470,6 +471,7 @@ private:
     std::optional<DesktopInbox::Job> _desktop_job;
     std::string _desktop_phase, _desktop_dataset, _desktop_error;
     std::filesystem::path _desktop_training_model;
+    uint64_t _desktop_mesh_run = 0;
     int _desktop_steps = 0;
     bool _show_desktop_inbox = false;
     bool _desktop_accept_jobs = false;
@@ -699,7 +701,7 @@ private:
     // The Arcturus collision mesh (ArcturusAutoMesh.cpp): its two Trainer
     // toggles, and the run started when training finishes.
     void draw_arcturus_auto_mesh();
-    void start_arcturus_mesh(const std::string& out_dir);
+    void start_arcturus_mesh(const std::filesystem::path& model);
     // LiDAR scans on the dataset screen (LidarSources.cpp): rows laid out as
     // the inputs' above them, and the switches a run with them has.
     void draw_lidar_rows(float path_w, bool one_line);

@@ -576,8 +576,6 @@ void GuiApp::frame() {
     // briefly idle, and a stale _parse_dirty would start a dataset parse right
     // where the next row wants the engine.
     advance_batch();
-    pump_desktop_inbox();
-    draw_desktop_inbox();
 
     // A run that saved its model is one to come back to; a batch's too.
     if (const TrainRunner::Phase ph = _runner.phase(); ph != _seen_phase) {
@@ -607,10 +605,16 @@ void GuiApp::frame() {
                     ? i18n::format(tmsg::finish_cmd_trained,
                                    {fs::absolute(s->out_dir, ec).u8string()})
                     : i18n::format(tmsg::finish_cmd_failed, {_runner.error()}));
-            if (ph == TrainRunner::Phase::Done) start_arcturus_mesh(s->out_dir.u8string());
+            if (ph == TrainRunner::Phase::Done && !_desktop_job && _av_auto.mesh &&
+                !_batch_active && !native_work_busy()) {
+                const auto model = saved_training_model();
+                if (!model.empty()) start_arcturus_mesh(model);
+            }
         }
     }
 
+    pump_desktop_inbox();
+    draw_desktop_inbox();
     poll_toasts();
 
     // The queue survives a restart, so it is written back once the widget

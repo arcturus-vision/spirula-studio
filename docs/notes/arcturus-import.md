@@ -4,10 +4,19 @@ Open or drop an original Arcturus Vision Camera `.mp4` in Spirula Studio,
 choose an output dataset folder, select **Built-in (GPU)** reconstruction,
 and click **Create Dataset**. The camera badge identifies recordings with
 supported calibration and tracking. When reconstruction succeeds, use
-**Open in Trainer** and start training. For an aligned single recording, copy
-the exported `<name>.ply` and its matching `<name>.xrSceneTransform.json` from
-the run's output folder to Gaussian XR. Keep both files together with the same
-base name.
+**Open in Trainer** and start training.
+
+The Trainer generates a [collision mesh](mesh-smooth.md) by default for
+Arcturus datasets. Smoothing and decimation target 100,000 triangles.
+Turn off **Generate collision mesh after training** to skip this step.
+
+For an aligned single recording, use [Send to Frame](desktop-worker.md) or
+copy the following files from the run folder to Gaussian XR. Keep their base
+names identical, including the step number if you saved multiple checkpoints.
+
+- `<name>.ply` contains the splat.
+- `<name>.xrSceneTransform.json` sets the starting view.
+- `<name>.collision.ply` provides the surface for teleportation when available.
 
 The importer reads the recording's `gpmd` AVmf/AVmd `json/v1` metadata in C++.
 It retains both video tracks, separate calibrated intrinsics, each timestamp's stereo
@@ -118,10 +127,9 @@ coverage, or poor reconstruction agreement trigger a full visual search.
 The GUI exposes this as **Use dataset poses to speed up image-pair selection**.
 Adding a second video turns it off by default. You can enable it manually.
 
-Aligned models record `up_axis 0 -1 0` in `sparse/0/gauge.txt`. Legacy imports use
-the `.arcturus-aligned` marker to recover this navigation direction. The dataset
-and training viewports use it for navigation. Display rotation adjusts the live
-preview without rotating calibrated images or reconstructed geometry.
+Aligned models record `up_axis 0 0 1` in `sparse/0/gauge.txt`. Display rotation
+adjusts the live preview without rotating calibrated images or reconstructed
+geometry.
 
 ## Trimmed imports
 

@@ -1,4 +1,5 @@
 #include "app/gui/DesktopInbox.h"
+#include "app/gui/ArcturusAutoMesh.h"
 #include "core/AtomicFile.h"
 #include "core/Sha256.h"
 #include "data/JsonWrite.h"
@@ -666,6 +667,9 @@ void DesktopInbox::complete(const std::string &id, const fs::path &model, std::s
                 throw std::runtime_error("invalid_native_ply");
             std::vector<std::pair<std::string, fs::path>> files = {{stem + ".ply", ply}};
             files.emplace_back(stem + ".xrSceneTransform.json", sidecar);
+            const auto collision = fs::path(ply).replace_extension(kCollisionMeshExtension);
+            if (fs::is_regular_file(collision))
+                files.emplace_back(stem + kCollisionMeshExtension, collision);
             JsonWriter manifest;
             manifest.object()
                 .field("format", "arcturus-scene-bundle")

@@ -7,6 +7,7 @@
 #include "i18n/TimeFormat.h"
 #include "i18n/catalog/Dataset.h"
 #include "i18n/catalog/DesktopWorker.h"
+#include "i18n/catalog/Gui.h"
 #include <algorithm>
 #include <filesystem>
 #include <utility>
@@ -110,12 +111,15 @@ std::filesystem::path GuiApp::desktop_saved_model() {
         const auto source = _compare.pane_source(_compare.primary_pane());
         return source.ready && source.splats ? fs::path(source.file) : fs::path{};
     }
-    const auto *session = _runner.session();
-    if (!session || _runner.phase() != TrainRunner::Phase::Done || !_runner.saved_on_stop())
+    return saved_training_model();
+}
+
+fs::path GuiApp::saved_training_model() {
+    if (_runner.phase() != TrainRunner::Phase::Done || !_runner.saved_on_stop())
         return {};
     try {
-        if (_desktop_training_model.empty())
-            _desktop_training_model = spirula::find_splat_ply(session->out_dir.string()).first;
+        if (_desktop_training_model.empty() && _runner.session())
+            _desktop_training_model = spirula::find_splat_ply(_runner.session()->out_dir.string()).first;
         return _desktop_training_model;
     } catch (const std::exception &) {
         return {};
@@ -171,6 +175,7 @@ static const char *job_status(const DesktopInbox::Job &job) {
         {"awaiting_training", &inbox_msg::inbox_awaiting_training},
         {"awaiting_send", &inbox_msg::inbox_awaiting_send},
         {"training", &inbox_msg::inbox_training},
+        {"meshing", &spirula::i18n::msg::gui::work_meshing},
         {"exporting", &inbox_msg::inbox_exporting},
         {"completed", &inbox_msg::inbox_completed},
         {"delivered", &inbox_msg::inbox_delivered},
@@ -220,7 +225,7 @@ void GuiApp::draw_review_send(const DesktopInbox::Job &job, bool allow_send) {
 }
 
 void GuiApp::draw_desktop_send_controls(bool in_panel) {
-    if (_desktop_job || !_desktop_inbox.running() || (_screen != Screen::Viewer && _screen != Screen::Train))
+    if (_desktop_job || _mesh.busy() || !_desktop_inbox.running() || (_screen != Screen::Viewer && _screen != Screen::Train))
         return;
     const auto model = desktop_saved_model();
     if (model.empty())
@@ -453,10 +458,15 @@ void GuiApp::pump_desktop_inbox() {
                 _runner.request_stop(false);
                 return;
             }
+            if (_desktop_phase == "meshing" && _mesh.run_id() == _desktop_mesh_run && _mesh.busy()) {
+                _mesh.cancel();
+                return;
+            }
             finish("Cancelled", true);
             return;
         }
-        if (job.mode == "review" && _desktop_phase != "training" && _screen == Screen::Home &&
+        if (job.mode == "review" && _desktop_phase != "training" && _desktop_phase != "meshing" &&
+            _screen == Screen::Home &&
             !native_work_busy() && !training_busy()) {
             finish("Stopped on desktop", true);
             return;
@@ -538,33 +548,61 @@ void GuiApp::pump_desktop_inbox() {
                 finish(_runner.error());
                 return;
             }
-            if (phase != TrainRunner::Phase::Done)
+            if (phase != TrainRunner::Phase::Done || _seen_phase != phase)
                 return;
             if (!_runner.saved_on_stop() || (job.mode == "automatic" && progress.step + 1 < _desktop_steps)) {
                 finish("Training stopped before completion", true);
                 return;
             }
-            auto *session = _runner.session();
+            const auto *session = _runner.session();
             if (!session) {
                 finish("training_session_missing");
                 return;
             }
-            const auto model = desktop_saved_model();
+            const auto model = saved_training_model();
             if (model.empty()) {
                 finish("checkpoint_missing");
                 return;
             }
-            if (job.mode == "review") {
-                _desktop_inbox.ready_to_send(job.id, model);
-                _show_desktop_inbox = true;
-            } else
-                _desktop_inbox.complete(job.id, model, desktop_view_transform(model));
-            const bool automatic = job.mode == "automatic";
-            _desktop_job.reset();
-            _desktop_phase.clear();
-            if (automatic && _screen == Screen::Train)
-                request_go_home();
+            _desktop_job->model_path = model.string();
+            if (_av_auto.mesh && !session->stop_requested.load()) {
+                if (native_work_busy() || _batch_active)
+                    return;
+                start_arcturus_mesh(model);
+                _desktop_mesh_run = _mesh.run_id();
+                _desktop_phase = "meshing";
+                _desktop_inbox.update(job.id, "meshing");
+                return;
+            }
+        } else if (_desktop_phase == "meshing") {
+            if (_mesh.run_id() != _desktop_mesh_run || _mesh.state() == MeshRunner::State::Cancelled) {
+                finish("Meshing cancelled", true);
+                return;
+            }
+            if (_mesh.busy()) {
+                _desktop_inbox.update(job.id, "meshing", _mesh.clock().fraction(), -1, _mesh.stage());
+                return;
+            }
+            const auto collision = fs::path(job.model_path).replace_extension(kCollisionMeshExtension);
+            if (_mesh.state() != MeshRunner::State::Done || !fs::is_regular_file(collision) ||
+                !fs::equivalent(collision, _mesh.output_path())) {
+                finish(_mesh.error().empty() ? "collision_mesh_missing" : _mesh.error());
+                return;
+            }
+        } else {
+            return;
         }
+        const fs::path model = job.model_path;
+        if (job.mode == "review") {
+            _desktop_inbox.ready_to_send(job.id, model);
+            _show_desktop_inbox = true;
+        } else
+            _desktop_inbox.complete(job.id, model, desktop_view_transform(model));
+        const bool automatic = job.mode == "automatic";
+        _desktop_job.reset();
+        _desktop_phase.clear();
+        if (automatic && _screen == Screen::Train)
+            request_go_home();
     } catch (const std::exception &e) {
         _desktop_error = e.what();
         if (_desktop_job)

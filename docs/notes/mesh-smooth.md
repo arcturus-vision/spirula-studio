@@ -8,10 +8,12 @@ colour, so those still see a clean manifold and colour the final faces.
 
 ## Arcturus auto-mesh
 
-For an Arcturus Vision dataset (a `scene.xrSceneTransform.json` beside it, or
-an `.arcturus-manifest.json` under its images) the Trainer's two AV toggles
-start on: when training finishes the GUI meshes the run and writes
-`<run>.collision.ply` beside `<run>.ply` and `<run>.xrSceneTransform.json`, smoothed and
-decimated when the second toggle is on. The name and format are
-`kAutoMeshSuffix` and `kAutoMeshFormat` in `src/app/gui/ArcturusAutoMesh.h`;
-the budget is `kSmoothTargetTriangles` in `src/mesh/MeshSmoothDefaults.h`.
+The Trainer recognizes an Arcturus dataset by `scene.xrSceneTransform.json`
+at its root or `.arcturus-manifest.json` under its images. It enables both mesh
+generation and smoothing by default. After training, it writes
+`<name>.collision.ply` beside the saved `<name>.ply`, including any step
+suffix. The default target is 100,000 triangles.
+
+[Send to Frame](desktop-worker.md) lists the collision mesh alongside the splat
+and starting view in the scene bundle manifest. Gaussian XR installs all three
+under the same scene name.

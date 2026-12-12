@@ -23,16 +23,15 @@ bool is_arcturus_dataset(const std::string& dir, const std::string& images) {
            spirula::has_arcturus_manifest(root / fs::u8path(images));
 }
 
-MeshJob arcturus_auto_mesh_job(const std::string& out_dir, bool decimate) {
+static MeshJob arcturus_auto_mesh_job(const fs::path& model, bool decimate) {
     MeshJob job;
-    fs::path run = fs::absolute(fs::u8path(out_dir)).lexically_normal();
-    if (run.filename().empty()) run = run.parent_path();
-    job.checkpoint = run.u8string();
-    // the child reads the dataset out of the run's config.json
+    const auto ply = fs::absolute(model).lexically_normal();
+    job.checkpoint = ply.u8string();
+    // The mesher reads the dataset path from the run's config.json.
     job.data_dir.clear();
-    job.output = (run / fs::u8path(run.filename().u8string() + kAutoMeshSuffix)).u8string();
+    job.output = fs::path(ply).replace_extension(kCollisionMeshExtension).u8string();
     for (int i = 0; i < kNumMeshFormats; ++i)
-        job.formats[i] = std::strcmp(kMeshFormats[i], kAutoMeshFormat) == 0;
+        job.formats[i] = std::strcmp(kMeshFormats[i], "ply") == 0;
     for (int i = 0; i < kNumMeshColorModes; ++i) job.colors[i] = i == 1;   // vertex colour
     job.smooth_decimate = decimate;
     sanitize_mesh_job(job);
@@ -41,7 +40,7 @@ MeshJob arcturus_auto_mesh_job(const std::string& out_dir, bool decimate) {
 
 void GuiApp::draw_arcturus_auto_mesh() {
     namespace am = spirula::i18n::msg::arcturus;
-    const std::string file = std::string("<run>") + kAutoMeshSuffix + "." + kAutoMeshFormat;
+    const std::string file = std::string("<run>") + kCollisionMeshExtension;
     if (arcturus_logo()) ImGui::SameLine();
     if (ui::Checkbox(am::auto_mesh, &_av_auto.mesh)) _av_auto.touched = true;
     ui::help_on_hover(am::auto_mesh_help, {file});
@@ -53,15 +52,15 @@ void GuiApp::draw_arcturus_auto_mesh() {
     ImGui::EndDisabled();
 }
 
-void GuiApp::start_arcturus_mesh(const std::string& out_dir) {
-    if (!_av_auto.mesh || _batch_active || native_work_busy()) return;
-    MeshJob job = arcturus_auto_mesh_job(out_dir, _av_auto.decimate);
+void GuiApp::start_arcturus_mesh(const fs::path& model) {
+    MeshJob job = arcturus_auto_mesh_job(model, _av_auto.decimate);
     log(spirula::i18n::format(spirula::i18n::msg::arcturus::auto_mesh_log,
-                              {job.output + "." + kAutoMeshFormat}));
-    // The mesh child wants the VRAM the finished run and its preview hold.
+                              {job.output}));
+    // Release training and preview GPU memory before starting the mesher.
     stop_inference_users();
     close_mesh_preview();
     close_splat();
+    detach_session_views();
     _runner.release_engine();
     job.device_uuid = _native_device_uuid;
     job.cuda_device = _cuda_device_index;
