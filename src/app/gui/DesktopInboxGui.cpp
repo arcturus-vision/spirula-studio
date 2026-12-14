@@ -463,6 +463,7 @@ void GuiApp::pump_desktop_inbox() {
                 return;
             }
             finish("Cancelled", true);
+            request_go_home();
             return;
         }
         if (job.mode == "review" && _desktop_phase != "training" && _desktop_phase != "meshing" &&
