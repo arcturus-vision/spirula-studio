@@ -131,7 +131,7 @@ std::string GuiApp::desktop_view_transform(const fs::path &model) {
         return {};
     const ViewportPanel *panel = nullptr;
     if (_screen == Screen::Train && desktop_saved_model() == model)
-        panel = &_viewport;
+        panel = _mesh_monitor.training_preview() ? _mesh_monitor.training_preview() : &_viewport;
     if (_screen == Screen::Viewer)
         for (const auto &pane : _compare.splat_panes())
             if (pane.file == model) {

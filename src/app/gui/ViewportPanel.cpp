@@ -711,12 +711,16 @@ void ViewportPanel::nav_camera(int W, int H, float w2c[12], float& fx,
     camera_model = _cam_model;
 }
 
-void ViewportPanel::splat_view_pose(float c2w[12], double up[3]) const {
+spirula::Sim3 ViewportPanel::splat_from_shared() const {
     const auto &cfg = hardware_active() ? _hardware_cfg : _worker.config();
     spirula::Sim3 scale;
     scale.s = cfg.relative_scale.value_or(1.f);
-    const auto file_from_shared = scale * spirula::Sim3::from_3x4(cfg.train_to_normalized.data()) *
-                                  spirula::Sim3::from_3x4(_m2s).inverse();
+    return scale * spirula::Sim3::from_3x4(cfg.train_to_normalized.data()) *
+           spirula::Sim3::from_3x4(_m2s).inverse();
+}
+
+void ViewportPanel::splat_view_pose(float c2w[12], double up[3]) const {
+    const auto file_from_shared = splat_from_shared();
     _cam.c2w(c2w);
     auto camera = file_from_shared * spirula::Sim3::from_3x4(c2w);
     camera.s = 1;
@@ -984,10 +988,22 @@ void ViewportPanel::attach_hardware(const ViewerRenderConfig& cfg,
 }
 
 void ViewportPanel::attach_splat_preview(const spirula::SplatCloud& sample, const std::string& key,
-                                        const float center[3], float unit) {
+                                        const float center[3], float unit,
+                                        const spirula::Sim3* shared_from_file) {
     ViewerRenderConfig cfg;
+    cfg.train_to_normalized = {unit,0,0,center[0], 0,unit,0,center[1], 0,0,unit,center[2], 0,0,0,1};
     _preview.destroy_gl();
+    // A resampled preview can have a different centre and scale. Keep the Trainer camera fixed.
+    const auto camera = _cam, home = _home;
+    if (shared_from_file) _framed_key = key;
     attach_hardware(cfg, {}, key, center, unit);
+    if (shared_from_file) {
+        float placement[12];
+        (*shared_from_file * spirula::Sim3::from_3x4(cfg.train_to_normalized.data())).to_3x4(placement);
+        set_model_transform(placement);
+        _cam = camera;
+        _home = home;
+    }
     _primitive_idx = 0;
     for (int i = 0; i < kNumViewerPrimitives; ++i)
         if (sample.primitive == kViewerPrimitives[i]) _primitive_idx = i;

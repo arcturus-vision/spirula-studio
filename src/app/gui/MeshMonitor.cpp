@@ -54,8 +54,25 @@ MeshMonitor::Source MeshMonitor::load_source(const std::string& path, spirula::M
     return source;
 }
 
+void MeshMonitor::begin_training_preview(const std::string& path, const ViewportPanel& trainer) {
+    clear();
+    _source = path;
+    _training = true;
+    if (trainer.attached()) {
+        _shared_from_file = trainer.splat_from_shared().inverse();
+        _view.sync_view_from(trainer);
+    }
+}
+
 void MeshMonitor::clear() {
     if (_source.empty() && _dir.empty()) return;
+    _training = false;
+    if (_shared_from_file) {
+        float identity[12];
+        spirula::Sim3{}.to_3x4(identity);
+        _view.set_model_transform(identity);
+        _shared_from_file.reset();
+    }
     _source.clear();
     _dir.clear();
     _error.clear();
@@ -183,7 +200,7 @@ void MeshMonitor::draw(const std::string& source, const std::string& dir, const 
             _show_surface = true;
             _refresh = true;
         }
-    } else ui::SeparatorText(_show_surface ? msg::mesh_preview_surface : msg::mesh_side_splats);
+    } else if (!_training) ui::SeparatorText(_show_surface ? msg::mesh_preview_surface : msg::mesh_side_splats);
     if (_refresh) {
         if (_show_surface) {
             try {
@@ -198,7 +215,8 @@ void MeshMonitor::draw(const std::string& source, const std::string& dir, const 
             }
         } else if (_sample.cloud.num > 0) {
             try {
-                _view.attach_splat_preview(_sample.cloud, _source, _sample.center, _sample.unit);
+                _view.attach_splat_preview(_sample.cloud, _source, _sample.center, _sample.unit,
+                                           _shared_from_file ? &*_shared_from_file : nullptr);
             } catch (const SplatMemoryError& e) {
                 if (_sample.cloud.num > 1) {
                     _splat_limit = int(_sample.cloud.num / 2);

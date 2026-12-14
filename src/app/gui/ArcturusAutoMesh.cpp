@@ -60,6 +60,8 @@ void GuiApp::start_arcturus_mesh(const fs::path& model) {
     stop_inference_users();
     close_mesh_preview();
     close_splat();
+    if (_screen == Screen::Train && (!_desktop_job || _desktop_job->mode != "automatic"))
+        _mesh_monitor.begin_training_preview(model.string(), _viewport);
     detach_session_views();
     _runner.release_engine();
     job.device_uuid = _native_device_uuid;

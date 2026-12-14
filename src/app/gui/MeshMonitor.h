@@ -5,6 +5,7 @@
 #include "checkpoint/SplatPly.h"
 #include <climits>
 #include <future>
+#include <optional>
 
 namespace gui {
 class RunMemoryView;
@@ -13,6 +14,8 @@ class MeshMonitor {
 public:
     void draw(const std::string& source, const std::string& progress_dir, const RunMemoryView* memory);
     void clear();
+    void begin_training_preview(const std::string& path, const ViewportPanel& trainer);
+    const ViewportPanel* training_preview() const { return _training ? &_view : nullptr; }
 
 private:
     struct Source {
@@ -31,6 +34,8 @@ private:
     void attach_surface();
 
     ViewportPanel _view;
+    bool _training = false;
+    std::optional<spirula::Sim3> _shared_from_file;
     Source _sample;
     Surface _surface;
     std::future<void> _worker;

@@ -352,6 +352,7 @@ void GuiApp::go_to(Screen s) {
         default:
             break;
     }
+    if (_mesh_monitor.training_preview() && s != Screen::Train) _mesh_monitor.clear();
     if (s == Screen::Home) {
         _nav_back.clear();
         _viewer_reopen = {};

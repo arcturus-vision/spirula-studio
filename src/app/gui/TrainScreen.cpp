@@ -120,6 +120,7 @@ void GuiApp::draw_train() {
         draw_log_panel(log_h);
         return;
     }
+    const bool mesh_preview = _mesh_monitor.training_preview() != nullptr;
     const bool preparing = _runner.phase() == TrainRunner::Phase::Preparing;
     // The two ways to watch a run, right-aligned: the scene in 3D, or one
     // training photograph beside the render of the same camera.
@@ -151,7 +152,7 @@ void GuiApp::draw_train() {
             if (ImGui::IsItemHovered()) ui::SetTooltipRaw(_cfg.data);
         }
     }, !preparing);
-    {
+    if (!mesh_preview) {
         draw_screenshot_controls(mode_w);
         ImGui::SameLine(std::max(0.0f, ImGui::GetContentRegionMax().x - mode_w));
         int mode = _preview_images ? 1 : 0;
@@ -204,14 +205,20 @@ void GuiApp::draw_train() {
     // The step both previews pace their refresh by while nobody is steering.
     const int step = stepping ? _runner.latest_progress().step : -1;
     // The images view's textures are ~0.7 GB at 60 MP; hidden, training can have them.
-    if (_preview_images) _images.draw(stepping, step);
+    if (mesh_preview) {
+        _images.destroy_gl();
+        _mesh_monitor.draw(_desktop_training_model.string(), "", _mesh.busy() ? &_mesh.memory() : nullptr);
+    } else if (_preview_images) _images.draw(stepping, step);
     else                 {
         _images.destroy_gl();
         _viewport.draw(stepping, step);
         draw_train_hud();
     }
     ImGui::EndChild();
-    draw_status_strip();
+    if (mesh_preview && _mesh.busy()) {
+        const auto stage = _mesh.stage();
+        timed_progress_bar(_mesh.clock(), stage.empty() ? msg::mesh_running.get() : stage.c_str());
+    } else draw_status_strip();
     draw_log_panel(log_h);
     ImGui::EndGroup();
 }
@@ -307,6 +314,8 @@ void GuiApp::draw_train_settings() {
                               (long long)s->post.n_post,
                               format_count((double)s->ds.points.num())});
                 }
+            } else if (_mesh_monitor.training_preview()) {
+                ui::TextDisabledRaw(fs::path(_cfg.data).filename().string());
             } else {
                 ui::TextColored(kDim, msg::no_dataset_loaded);
             }

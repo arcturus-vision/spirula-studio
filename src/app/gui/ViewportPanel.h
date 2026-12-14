@@ -87,7 +87,8 @@ public:
     void attach_hardware(const ViewerRenderConfig& cfg, const std::string& path,
                          const std::string& key, const float center[3], float unit);
     void attach_splat_preview(const spirula::SplatCloud& sample, const std::string& key,
-                             const float center[3], float unit);
+                             const float center[3], float unit,
+                             const spirula::Sim3* shared_from_file = nullptr);
     void detach();
     // A saved placement can change the frame without changing element counts.
     void invalidate_framing() { _framed_key.clear(); }
@@ -147,6 +148,7 @@ public:
     // ---- what render mode drives (app/gui/render/) ----
 
     // Camera-to-world (OpenGL axes) and navigation up in the rendered splat's native coordinates.
+    spirula::Sim3 splat_from_shared() const;
     void splat_view_pose(float c2w[12], double up[3]) const;
     // The navigation pose, shared frame: camera-to-world 3x4 in OpenGL axes
     // and the orbit pivot. Setting it jumps; nothing animates.
